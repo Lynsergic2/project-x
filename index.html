@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fafafa">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Project - X</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Direção: ferramenta de armazém, exata e robusta. Neutros grafite, um acento cor de fita de embalagem. */
+  :root {
+    --bg:#fafafa; --card:#ffffff; --raised:#f4f4f5; --line:rgba(23,23,23,.09); --line-strong:rgba(23,23,23,.16);
+    --tx:#171717; --tx2:#525252; --tx3:#737373;
+    --accent:#f2b705; --accent-ink:#8a6400; --on-accent:#171717;
+    --pos:#16a34a; --neg:#dc2626;
+    --ease:cubic-bezier(0.22,1,0.36,1);
+    --r-ctl:8px; --r-card:12px;
+    --pad:16px;
+    --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  @media (min-width:900px) { :root { --pad:24px; } }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; font-family:var(--sans); font-size:15px; line-height:22px; background:var(--bg); color:var(--tx); }
+  svg.i { width:18px; height:18px; flex:0 0 18px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+
+  /* Barra superior */
+  .top { position:sticky; top:0; z-index:10; background:rgba(250,250,250,.94); backdrop-filter:saturate(1.2) blur(8px); border-bottom:1px solid var(--line); }
+  .top-in { display:flex; align-items:center; gap:16px; padding:0 var(--pad); min-height:56px; }
+  .brand { display:flex; align-items:baseline; gap:8px; margin-right:auto; }
+  .brand b { font-size:17px; font-weight:600; letter-spacing:0; }
+  .brand span { font-size:13px; color:var(--tx3); }
+  .tabs { display:flex; gap:4px; padding:4px; background:var(--raised); border-radius:10px; }
+  .tabs button { font:inherit; font-size:14px; font-weight:500; color:var(--tx2); background:none; border:0; padding:6px 12px; border-radius:6px; cursor:pointer; transition:background-color .15s var(--ease), color .15s var(--ease); display:flex; align-items:center; gap:6px; }
+  .tabs button.on { background:var(--card); color:var(--tx); box-shadow:0 1px 2px rgba(0,0,0,.06), 0 0 0 1px var(--line); }
+  .count { font-family:var(--mono); font-size:12px; color:var(--tx3); font-variant-numeric:tabular-nums; }
+  @media (max-width:599px) {
+    .top-in { flex-wrap:wrap; gap:8px; padding-top:8px; padding-bottom:8px; }
+    .brand span { display:none; }
+    .tabs { width:100%; }
+    .tabs button { flex:1; justify-content:center; }
+  }
+
+  main { padding:var(--pad); }
+  section > .grid { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+  @media (min-width:900px) {
+    #tab-medir > .grid { grid-template-columns:minmax(0,5fr) minmax(0,7fr); align-items:start; }
+    #tab-registos > .grid { grid-template-columns:minmax(0,8fr) minmax(320px,4fr); align-items:start; }
+    #tab-config > .grid { grid-template-columns:minmax(0,7fr) minmax(0,5fr); align-items:start; }
+  }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--r-card); padding:20px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+  @media (max-width:599px) { .card { padding:16px; } }
+  .card-h { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:0 0 12px; }
+  .card-h h2 { font-size:15px; font-weight:600; margin:0; }
+  .card-h .meta { font-size:13px; color:var(--tx3); }
+
+  .field { margin-top:12px; }
+  .field:first-of-type { margin-top:0; }
+  label, .lbl { display:flex; justify-content:space-between; font-size:13px; line-height:20px; color:var(--tx2); margin-bottom:4px; }
+  label .opt { color:var(--tx3); }
+  input, select { width:100%; height:44px; padding:0 12px; font:inherit; font-size:16px; border:1px solid var(--line-strong); border-radius:var(--r-ctl); background:var(--card); color:var(--tx); transition:border-color .15s var(--ease), box-shadow .15s var(--ease); }
+  input:focus, select:focus { outline:none; border-color:var(--tx2); box-shadow:0 0 0 3px rgba(23,23,23,.08); }
+  .num { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  .with-btn { display:flex; gap:8px; }
+  .with-btn input { flex:1; min-width:0; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .row3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+  .hint { font-size:13px; line-height:20px; color:var(--tx3); margin:8px 0 0; }
+  code { font-family:var(--mono); font-size:12px; background:var(--raised); padding:1px 4px; border-radius:4px; color:var(--tx2); }
+
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:44px; padding:0 16px; font:inherit; font-size:15px; font-weight:500; border-radius:var(--r-ctl); border:1px solid var(--line-strong); background:var(--card); color:var(--tx); cursor:pointer; white-space:nowrap; transition:background-color .15s var(--ease), border-color .15s var(--ease), transform .12s var(--ease); }
+  .btn:hover { background:var(--raised); }
+  .btn:active { transform:scale(.98); }
+  .btn:focus-visible, .tabs button:focus-visible { outline:2px solid var(--tx); outline-offset:2px; }
+  .btn.icon { width:44px; padding:0; flex:0 0 44px; color:var(--tx2); }
+  .btn.dark { background:var(--tx); border-color:var(--tx); color:#fff; }
+  .btn.dark:hover { background:#2a2a2a; }
+  .btn.accent { background:var(--accent); border-color:#d9a404; color:var(--on-accent); }
+  .btn.accent:hover { background:#e5ad04; }
+  .btn.quiet { border-color:transparent; background:none; color:var(--tx2); }
+  .btn.quiet:hover { background:var(--raised); }
+  .btn.danger { color:var(--neg); }
+  .btn.sm { height:32px; padding:0 10px; font-size:14px; }
+  .btn.sm.icon { width:32px; flex-basis:32px; }
+  .btn.sel { background:var(--tx); border-color:var(--tx); color:#fff; }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  .btns > .btn { flex:1; }
+
+  .hidden { display:none !important; }
+
+  /* Momento: leitura das medidas */
+  .readout { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:center; margin-top:16px; padding:16px; background:var(--raised); border-radius:8px; }
+  @media (min-width:600px) { .readout { grid-template-columns:200px minmax(0,1fr); } }
+  .readout svg.box { width:100%; max-width:200px; height:auto; justify-self:center; }
+  .box .face-top { fill:#e9d6ae; } .box .face-left { fill:#d4b98a; } .box .face-right { fill:#c4a674; }
+  .box .tape { fill:#f2b705; opacity:.85; }
+  .box .edge { stroke:#7a5d2e; stroke-width:1; fill:none; stroke-linejoin:round; }
+  .box .dim { stroke:var(--tx2); stroke-width:1; }
+  .box text { font-family:var(--mono); font-size:11px; fill:var(--tx); }
+  .vol-lbl { font-size:13px; color:var(--tx2); }
+  .vol { font-family:var(--mono); font-size:32px; line-height:40px; font-weight:500; font-variant-numeric:tabular-nums; }
+  .vol small { font-size:16px; color:var(--tx2); font-weight:400; margin-left:4px; }
+  .dims { font-family:var(--mono); font-size:14px; color:var(--tx2); font-variant-numeric:tabular-nums; margin-top:4px; }
+  .ruler { height:8px; margin-top:12px; background:
+      repeating-linear-gradient(90deg, var(--tx3) 0 1px, transparent 1px 10px) bottom/100% 8px no-repeat,
+      repeating-linear-gradient(90deg, var(--tx3) 0 1px, transparent 1px 5px) bottom/100% 4px no-repeat;
+      opacity:.45; }
+
+  .methods { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .method { display:flex; align-items:flex-start; gap:12px; padding:12px; text-align:left; border:1px solid var(--line-strong); border-radius:var(--r-ctl); background:var(--card); font:inherit; color:var(--tx); cursor:pointer; transition:background-color .15s var(--ease); }
+  .method:hover { background:var(--raised); }
+  .method:disabled { opacity:.45; cursor:not-allowed; }
+  .method svg { margin-top:2px; color:var(--tx2); }
+  .method b { display:block; font-size:15px; font-weight:500; }
+  .method span { display:block; font-size:13px; line-height:18px; color:var(--tx3); }
+  @media (max-width:420px) { .methods { grid-template-columns:1fr; } }
+
+  video { width:100%; border-radius:8px; background:#000; display:block; }
+  #photoCanvas { width:100%; border-radius:8px; touch-action:none; background:#222; display:block; }
+  .sub { margin-top:16px; padding-top:16px; border-top:1px solid var(--line); }
+
+  .actions { display:flex; gap:8px; margin-top:16px; }
+  .actions .btn.accent { flex:1; }
+  @media (min-width:900px) { .actions { justify-content:flex-end; } .actions .btn.accent { flex:0 0 auto; min-width:220px; } }
+
+  /* Tabela */
+  .tbl-wrap { overflow-x:auto; margin:0 -20px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:middle; white-space:nowrap; }
+  th:first-child, td:first-child { padding-left:20px; } th:last-child, td:last-child { padding-right:20px; }
+  th { font-size:13px; font-weight:500; color:var(--tx3); background:var(--card); position:sticky; top:0; }
+  td.n, th.n { text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  td .sub2 { display:block; font-family:var(--mono); font-size:12px; color:var(--tx3); }
+  tbody tr:hover { background:var(--raised); }
+  td.act { width:1%; } td.act .btns { flex-wrap:nowrap; gap:4px; }
+  @media (max-width:599px) { .tbl-wrap { margin:0 -16px; } th:first-child, td:first-child { padding-left:16px; } th:last-child, td:last-child { padding-right:16px; } .hide-sm { display:none; } }
+  .empty { padding:32px 0; text-align:center; color:var(--tx3); font-size:14px; }
+  pre { background:var(--raised); color:var(--tx); padding:12px; border-radius:8px; font-family:var(--mono); font-size:12px; line-height:18px; overflow:auto; max-height:260px; margin:0; }
+
+  .toast { position:fixed; left:50%; bottom:24px; transform:translate(-50%,8px); background:var(--tx); color:#fff; padding:10px 16px; border-radius:8px; font-size:14px; z-index:50; opacity:0; transition:opacity .2s var(--ease), transform .2s var(--ease); pointer-events:none; max-width:calc(100vw - 32px); }
+  .toast.show { opacity:1; transform:translate(-50%,0); }
+
+  /* Overlay AR */
+  #arOverlay { position:fixed; inset:0; z-index:100; color:#ededed; font-family:var(--sans); }
+  #arOverlay .cross { position:absolute; left:50%; top:50%; width:40px; height:40px; margin:-20px 0 0 -20px; border:2px solid #fff; border-radius:50%; box-shadow:0 0 0 1px rgba(0,0,0,.5); }
+  #arOverlay .cross::after { content:""; position:absolute; left:50%; top:50%; width:4px; height:4px; margin:-2px; background:#fff; border-radius:50%; }
+  #arOverlay .cross.nohit { border-color:#e5484d; }
+  #arTop { position:absolute; top:0; left:0; right:0; background:rgba(15,15,16,.82); padding:16px; padding-top:max(16px, env(safe-area-inset-top)); font-size:15px; line-height:22px; }
+  #arTop .m { font-family:var(--mono); color:#a1a1a6; }
+  #arBottom { position:absolute; bottom:0; left:0; right:0; padding:16px; padding-bottom:max(24px, env(safe-area-inset-bottom)); display:flex; gap:8px; background:rgba(15,15,16,.82); }
+  #arBottom button { height:52px; font:inherit; font-size:16px; font-weight:500; border-radius:10px; border:1px solid rgba(237,237,237,.12); background:#232325; color:#ededed; display:flex; align-items:center; justify-content:center; gap:8px; }
+  #arMark { flex:1; background:#ededed !important; color:#141415 !important; }
+  #arUndo, #arExit { width:52px; }
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <div class="brand"><b>Project - X</b><span>Medição de caixas</span></div>
+  <nav class="tabs">
+    <button data-tab="medir" class="on">Medir</button>
+    <button data-tab="registos">Registos <span class="count" id="countBadge"></span></button>
+    <button data-tab="config">Exportação</button>
+  </nav>
+</div></header>
+
+<main>
+<!-- ============ MEDIR ============ -->
+<section id="tab-medir"><div class="grid">
+  <div class="card">
+    <div class="card-h"><h2>Artigo</h2></div>
+    <div class="field"><label for="fFornecedor">Nº fornecedor</label>
+      <div class="with-btn"><input id="fFornecedor" autocomplete="off"><button class="btn icon" data-scan="fFornecedor" title="Ler código de barras" aria-label="Ler código de barras"><i data-i="scan"></i></button></div></div>
+    <div class="field"><label for="fArtigo">Código do artigo</label>
+      <div class="with-btn"><input id="fArtigo" autocomplete="off"><button class="btn icon" data-scan="fArtigo" title="Ler código de barras" aria-label="Ler código de barras"><i data-i="scan"></i></button></div></div>
+    <div class="field"><label for="fEan">EAN <span class="opt">opcional</span></label>
+      <div class="with-btn"><input id="fEan" class="num" inputmode="numeric" autocomplete="off"><button class="btn icon" data-scan="fEan" title="Ler código de barras" aria-label="Ler código de barras"><i data-i="scan"></i></button></div></div>
+    <div class="row field">
+      <div><label for="fQtd">Unid. por caixa <span class="opt">opcional</span></label><input id="fQtd" class="num" inputmode="numeric"></div>
+      <div><label for="fPeso">Peso, kg <span class="opt">opcional</span></label><input id="fPeso" class="num" inputmode="decimal"></div>
+    </div>
+    <div id="scanBox" class="hidden sub">
+      <video id="scanVideo" playsinline muted></video>
+      <p class="hint" id="scanMsg">A procurar código de barras</p>
+      <button class="btn" id="scanStop" style="width:100%;margin-top:8px">Cancelar leitura</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2>Medidas</h2><span class="meta">C × L × A em <span class="uLbl">cm</span></span></div>
+    <div class="methods">
+      <button class="method" id="btnAR"><i data-i="box"></i><div><b>Medir em AR</b><span id="arSupport">A verificar o dispositivo</span></div></button>
+      <button class="method" id="btnPhoto"><i data-i="camera"></i><div><b>Medir por foto</b><span>Com cartão ou folha A4 como referência</span></div></button>
+    </div>
+
+    <div id="photoPanel" class="hidden sub">
+      <p class="hint" style="margin-top:0">Fotografe a caixa de frente, com a referência encostada à face que vai medir. Toque nos 2 extremos da referência e depois nos 2 extremos de cada medida.</p>
+      <div class="row field">
+        <div><label for="refType">Referência</label>
+          <select id="refType">
+            <option value="85.6">Cartão bancário, 85,6 mm</option>
+            <option value="297">Folha A4, lado maior 297 mm</option>
+            <option value="210">Folha A4, lado menor 210 mm</option>
+            <option value="custom">Outra medida</option>
+          </select></div>
+        <div id="refCustomWrap" class="hidden"><label for="refCustom">Medida, mm</label><input id="refCustom" class="num" inputmode="decimal" value="100"></div>
+      </div>
+      <input type="file" id="photoInput" accept="image/*" capture="environment" class="hidden">
+      <button class="btn" id="photoTake" style="width:100%;margin-top:12px"><i data-i="camera"></i>Tirar ou escolher foto</button>
+      <div id="photoWrap" class="hidden" style="margin-top:12px">
+        <canvas id="photoCanvas"></canvas>
+        <p class="hint" id="photoMsg"></p>
+        <div class="btns" style="margin-top:8px">
+          <button class="btn sm" data-pm="ref">Referência</button>
+          <button class="btn sm" data-pm="c">C</button>
+          <button class="btn sm" data-pm="l">L</button>
+          <button class="btn sm" data-pm="a">A</button>
+        </div>
+        <div class="btns" style="margin-top:8px">
+          <button class="btn sm quiet" id="photoClear">Limpar pontos</button>
+          <button class="btn sm quiet" id="photoClose">Fechar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row3 field" style="margin-top:16px">
+      <div><label for="fC">Comprimento</label><input id="fC" class="num" inputmode="decimal"></div>
+      <div><label for="fL">Largura</label><input id="fL" class="num" inputmode="decimal"></div>
+      <div><label for="fA">Altura</label><input id="fA" class="num" inputmode="decimal"></div>
+    </div>
+
+    <div class="readout">
+      <svg class="box" viewBox="0 0 216 150" aria-hidden="true">
+        <polygon class="face-top" points="100,20 170,50 100,80 30,50"/>
+        <polygon class="face-left" points="30,50 100,80 100,130 30,100"/>
+        <polygon class="face-right" points="100,80 170,50 170,100 100,130"/>
+        <polygon class="tape" points="62,36 70,32.6 140,62.6 132,66"/>
+        <polygon class="tape" points="132,66 140,62.6 140,76 132,79.4"/>
+        <path class="edge" d="M100,20 170,50 100,80 30,50Z M30,50 30,100 100,130 170,100 170,50 M100,80 100,130"/>
+        <line class="dim" x1="24" y1="104" x2="94" y2="134"/><text id="svgC" x="40" y="138" text-anchor="middle">C</text>
+        <line class="dim" x1="106" y1="134" x2="176" y2="104"/><text id="svgL" x="160" y="138" text-anchor="middle">L</text>
+        <line class="dim" x1="178" y1="50" x2="178" y2="100"/><text id="svgA" x="184" y="78" text-anchor="start">A</text>
+      </svg>
+      <div>
+        <div class="vol-lbl">Volume</div>
+        <div class="vol" id="volOut">—<small>m³</small></div>
+        <div class="dims" id="dimsOut">— × — × — cm</div>
+        <div class="ruler"></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn quiet" id="btnClear">Limpar</button>
+      <button class="btn accent" id="btnSave"><i data-i="save"></i>Guardar registo</button>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ REGISTOS ============ -->
+<section id="tab-registos" class="hidden"><div class="grid">
+  <div class="card">
+    <div class="card-h"><h2>Registos</h2><span class="meta" id="recMeta"></span></div>
+    <div class="tbl-wrap"><table id="recTable"></table></div>
+    <p class="empty" id="recEmpty">Ainda não há registos. Meça uma caixa no separador Medir</p>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>Exportar</h2><span class="meta" id="fmtMeta"></span></div>
+    <div class="btns">
+      <button class="btn dark" id="btnExport"><i data-i="download"></i><span id="btnExportTx">Descarregar</span></button>
+      <button class="btn" id="btnShare"><i data-i="share"></i>Partilhar</button>
+    </div>
+    <div class="field" style="margin-top:16px"><span class="lbl">Pré-visualização (TXT)</span><pre id="preview"></pre></div>
+    <button class="btn quiet danger" id="btnWipe" style="width:100%;margin-top:12px"><i data-i="trash"></i>Apagar todos os registos</button>
+  </div>
+</div></section>
+
+<!-- ============ CONFIG ============ -->
+<section id="tab-config" class="hidden"><div class="grid">
+  <div class="card">
+    <div class="card-h"><h2>Formato para o WMS</h2></div>
+    <div class="field"><label for="cFmt">Tipo de ficheiro</label>
+      <select id="cFmt"><option value="xlsx">Excel (.xlsx)</option><option value="txt">Texto (.txt)</option></select></div>
+    <div class="row field">
+      <div><label for="cUnit">Unidade das dimensões</label><select id="cUnit"><option value="mm">mm</option><option value="cm" selected>cm</option><option value="m">m</option></select></div>
+      <div><label for="cHeader">Linha de cabeçalho</label><select id="cHeader"><option value="1">Sim</option><option value="0">Não</option></select></div>
+    </div>
+    <div class="row field">
+      <div><label for="cDimDec">Decimais, dimensões</label><input id="cDimDec" class="num" inputmode="numeric" value="1"></div>
+      <div><label for="cVolDec">Decimais, m³</label><input id="cVolDec" class="num" inputmode="numeric" value="6"></div>
+    </div>
+    <div class="field"><label for="cCols">Colunas e ordem, separadas por vírgulas</label><input id="cCols" class="num"></div>
+    <p class="hint">Disponíveis: <code>fornecedor</code> <code>artigo</code> <code>ean</code> <code>comprimento</code> <code>largura</code> <code>altura</code> <code>volume_m3</code> <code>peso_kg</code> <code>qtd</code> <code>data</code> <code>hora</code> <code>metodo</code>. Para um texto fixo use <code>="TEXTO"</code>.</p>
+    <div class="field"><label for="cFile">Nome do ficheiro</label><input id="cFile" class="num" value="medicoes_{data}"></div>
+    <p class="hint"><code>{data}</code> passa a AAAAMMDD. A extensão é acrescentada automaticamente.</p>
+    <div class="field"><label for="cKeep">Manter o fornecedor depois de guardar</label><select id="cKeep"><option value="1">Sim</option><option value="0">Não</option></select></div>
+  </div>
+  <div>
+    <div class="card">
+      <div class="card-h"><h2>Só para TXT</h2></div>
+      <div class="row field">
+        <div><label for="cSep">Separador</label><select id="cSep"><option value=";">Ponto e vírgula</option><option value=",">Vírgula</option><option value="\t">Tabulação</option><option value="|">Barra vertical</option><option value="fixed">Largura fixa</option></select></div>
+        <div><label for="cDec">Separador decimal</label><select id="cDec"><option value=",">Vírgula, 1,25</option><option value=".">Ponto, 1.25</option></select></div>
+      </div>
+      <div class="field"><label for="cEol">Fim de linha</label><select id="cEol"><option value="\r\n">Windows (CRLF)</option><option value="\n">Unix (LF)</option></select></div>
+      <div class="field"><label for="cWidths">Larguras das colunas <span class="opt">largura fixa</span></label><input id="cWidths" class="num" placeholder="10,20,14,8,8,8,12"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <div class="card-h"><h2>Precisão</h2></div>
+      <p class="hint" style="margin-top:0"><b style="font-weight:500;color:var(--tx2)">AR</b> funciona em Android com Chrome e ARCore. Com boa luz, conte com cerca de 0,5 a 1 cm de erro.</p>
+      <p class="hint"><b style="font-weight:500;color:var(--tx2)">Foto</b> funciona em qualquer telemóvel, incluindo iPhone, se a foto for tirada de frente e a referência estiver no mesmo plano.</p>
+      <p class="hint">Confirme sempre os valores antes de guardar. Pode corrigi-los à mão.</p>
+    </div>
+  </div>
+</div></section>
+</main>
+
+<div id="arOverlay" class="hidden">
+  <div id="arTop">A iniciar AR</div>
+  <div class="cross" id="arCross"></div>
+  <div id="arBottom">
+    <button id="arUndo" aria-label="Desfazer"><i data-i="undo"></i></button>
+    <button id="arMark">Marcar ponto</button>
+    <button id="arExit" aria-label="Sair"><i data-i="x"></i></button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<canvas id="glCanvas" class="hidden"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const ICONS = {
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 7v10"/><path d="M12 7v10"/><path d="M17 7v10"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/>',
+  pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>'
+};
+const icon = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>';
+$$('i[data-i]').forEach(el => { el.outerHTML = icon(el.dataset.i); });
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast('Não foi possível guardar no dispositivo'); } }
+};
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600); }
+
+/* ---------- Config ---------- */
+const DEFAULT_COLS = 'fornecedor,artigo,ean,comprimento,largura,altura,volume_m3,peso_kg,qtd,data,hora';
+const cfgDefaults = { fmt: 'xlsx', sep: ';', dec: ',', unit: 'cm', dimDec: 1, volDec: 6, eol: '\r\n', header: '1', keep: '1', cols: DEFAULT_COLS, widths: '', file: 'medicoes_{data}' };
+let cfg = Object.assign({}, cfgDefaults, store.get('mc_cfg', {}));
+const cfgMap = { cFmt:'fmt', cSep:'sep', cDec:'dec', cUnit:'unit', cDimDec:'dimDec', cVolDec:'volDec', cEol:'eol', cHeader:'header', cKeep:'keep', cCols:'cols', cWidths:'widths', cFile:'file' };
+const enc = v => v === '\t' ? '\\t' : v === '\r\n' ? '\\r\\n' : v === '\n' ? '\\n' : v;
+const dec = v => v === '\\t' ? '\t' : v === '\\r\\n' ? '\r\n' : v === '\\n' ? '\n' : v;
+for (const [id, k] of Object.entries(cfgMap)) {
+  const el = $('#' + id); el.value = enc(String(cfg[k]));
+  el.addEventListener('change', () => { cfg[k] = dec(el.value); store.set('mc_cfg', cfg); applyUnit(); renderRecords(); });
+}
+function applyUnit() { $$('.uLbl').forEach(e => e.textContent = cfg.unit); $('#btnExportTx').textContent = 'Descarregar ' + (cfg.fmt === 'xlsx' ? 'Excel' : 'TXT'); $('#fmtMeta').textContent = cfg.fmt === 'xlsx' ? 'Excel, .xlsx' : 'Texto, .txt'; updateVol(); }
+
+/* Internamente tudo é guardado em mm */
+const unitF = { mm: 1, cm: 10, m: 1000 };
+const parseNum = s => { const n = parseFloat(String(s).replace(',', '.')); return isFinite(n) ? n : NaN; };
+const toMM = v => parseNum(v) * unitF[cfg.unit];
+const fromMM = mm => mm / unitF[cfg.unit];
+function fmt(n, d) { if (!isFinite(n)) return ''; let s = n.toFixed(d); if (cfg.dec === ',') s = s.replace('.', ','); return s; }
+function setDim(id, mm) { $('#' + id).value = fmt(fromMM(mm), Math.max(0, +cfg.dimDec)); updateVol(); }
+
+/* ---------- Tabs ---------- */
+$$('nav button').forEach(b => b.addEventListener('click', () => {
+  $$('nav button').forEach(x => x.classList.toggle('on', x === b));
+  $$('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + b.dataset.tab));
+  if (b.dataset.tab === 'registos') renderRecords();
+}));
+
+/* ---------- Volume ---------- */
+function currentDimsMM() { return ['fC','fL','fA'].map(id => toMM($('#' + id).value)); }
+function updateVol() {
+  const [c, l, a] = currentDimsMM();
+  const ok = [c, l, a].every(x => x > 0);
+  $('#volOut').innerHTML = (ok ? fmt(c * l * a / 1e9, +cfg.volDec) : '—') + '<small>m³</small>';
+  const dd = Math.max(0, +cfg.dimDec), show = v => v > 0 ? fmt(fromMM(v), dd) : '—';
+  $('#dimsOut').textContent = show(c) + ' × ' + show(l) + ' × ' + show(a) + ' ' + cfg.unit;
+  $('#svgC').textContent = c > 0 ? 'C ' + show(c) : 'C';
+  $('#svgL').textContent = l > 0 ? 'L ' + show(l) : 'L';
+  $('#svgA').textContent = a > 0 ? show(a) : 'A';
+}
+['fC','fL','fA'].forEach(id => $('#' + id).addEventListener('input', updateVol));
+
+/* ---------- Registos ---------- */
+let records = store.get('mc_records', []);
+let lastMethod = 'manual';
+function saveRecord() {
+  const f = $('#fFornecedor').value.trim(), art = $('#fArtigo').value.trim();
+  const [c, l, a] = currentDimsMM();
+  if (!art) return toast('Indique o código do artigo');
+  if (![c, l, a].every(x => x > 0)) return toast('Faltam dimensões válidas');
+  const now = new Date();
+  records.push({ id: Date.now(), fornecedor: f, artigo: art, ean: $('#fEan').value.trim(),
+    c_mm: c, l_mm: l, a_mm: a, peso: parseNum($('#fPeso').value), qtd: parseNum($('#fQtd').value),
+    ts: now.toISOString(), metodo: lastMethod });
+  store.set('mc_records', records);
+  toast('Registo guardado (' + records.length + ')');
+  clearForm(cfg.keep === '1');
+  updateBadge();
+}
+function clearForm(keepSupplier) {
+  ['fArtigo','fEan','fC','fL','fA','fPeso','fQtd'].forEach(id => $('#' + id).value = '');
+  if (!keepSupplier) $('#fFornecedor').value = '';
+  lastMethod = 'manual'; updateVol();
+}
+$('#btnSave').addEventListener('click', saveRecord);
+$('#btnClear').addEventListener('click', () => clearForm(false));
+function updateBadge() { $('#countBadge').textContent = records.length ? '(' + records.length + ')' : ''; }
+
+function fieldValue(r, key) {
+  const d = new Date(r.ts), p = n => String(n).padStart(2, '0');
+  const dd = +cfg.dimDec;
+  switch (key) {
+    case 'fornecedor': return r.fornecedor;
+    case 'artigo': return r.artigo;
+    case 'ean': return r.ean || '';
+    case 'comprimento': return fmt(fromMM(r.c_mm), dd);
+    case 'largura': return fmt(fromMM(r.l_mm), dd);
+    case 'altura': return fmt(fromMM(r.a_mm), dd);
+    case 'volume_m3': return fmt(r.c_mm * r.l_mm * r.a_mm / 1e9, +cfg.volDec);
+    case 'peso_kg': return isFinite(r.peso) ? fmt(r.peso, 3) : '';
+    case 'qtd': return isFinite(r.qtd) ? String(r.qtd) : '';
+    case 'data': return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    case 'hora': return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    case 'metodo': return r.metodo || '';
+    default: { const m = key.match(/^="(.*)"$/); return m ? m[1] : ''; }
+  }
+}
+function buildTxt() {
+  const cols = cfg.cols.split(',').map(s => s.trim()).filter(Boolean);
+  const lines = [];
+  if (cfg.sep === 'fixed') {
+    const w = cfg.widths.split(',').map(s => parseInt(s, 10));
+    const pad = (v, i) => { const n = w[i] > 0 ? w[i] : 15; return String(v).slice(0, n).padEnd(n, ' '); };
+    if (cfg.header === '1') lines.push(cols.map((c, i) => pad(c.replace(/^="|"$/g, ''), i)).join(''));
+    for (const r of records) lines.push(cols.map((c, i) => pad(fieldValue(r, c), i)).join(''));
+  } else {
+    const clean = v => String(v).split(cfg.sep).join(' ').replace(/[\r\n]+/g, ' ');
+    if (cfg.header === '1') lines.push(cols.map(c => clean(c.replace(/^="|"$/g, ''))).join(cfg.sep));
+    for (const r of records) lines.push(cols.map(c => clean(fieldValue(r, c))).join(cfg.sep));
+  }
+  return lines.join(cfg.eol) + (lines.length ? cfg.eol : '');
+}
+function fileName() { const d = new Date(), p = n => String(n).padStart(2, '0'); const ext = cfg.fmt === 'xlsx' ? '.xlsx' : '.txt'; return cfg.file.replace('{data}', d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate())).replace(/\.(txt|xlsx|csv)$/i, '') + ext; }
+/* Excel: números como valores numéricos (não texto) */
+function numValue(r, key) {
+  const dd = Math.max(0, +cfg.dimDec), vd = Math.max(0, +cfg.volDec), rd = (n, d) => +n.toFixed(d);
+  switch (key) {
+    case 'comprimento': return rd(fromMM(r.c_mm), dd);
+    case 'largura': return rd(fromMM(r.l_mm), dd);
+    case 'altura': return rd(fromMM(r.a_mm), dd);
+    case 'volume_m3': return rd(r.c_mm * r.l_mm * r.a_mm / 1e9, vd);
+    case 'peso_kg': return isFinite(r.peso) ? r.peso : '';
+    case 'qtd': return isFinite(r.qtd) ? r.qtd : '';
+    default: return fieldValue(r, key);
+  }
+}
+function buildXlsx() {
+  const cols = cfg.cols.split(',').map(s => s.trim()).filter(Boolean);
+  const aoa = [];
+  if (cfg.header === '1') aoa.push(cols.map(c => c.replace(/^="|"$/g, '')));
+  for (const r of records) aoa.push(cols.map(c => numValue(r, c)));
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const dz = '0' + (+cfg.dimDec > 0 ? '.' + '0'.repeat(+cfg.dimDec) : ''), vz = '0' + (+cfg.volDec > 0 ? '.' + '0'.repeat(+cfg.volDec) : '');
+  const fmtOf = { comprimento: dz, largura: dz, altura: dz, volume_m3: vz, peso_kg: '0.000' };
+  const start = cfg.header === '1' ? 1 : 0;
+  cols.forEach((c, ci) => {
+    for (let ri = start; ri < aoa.length; ri++) {
+      const cell = ws[XLSX.utils.encode_cell({ r: ri, c: ci })];
+      if (!cell) continue;
+      if (fmtOf[c] && cell.t === 'n') cell.z = fmtOf[c];
+      if (['fornecedor', 'artigo', 'ean'].includes(c)) { cell.t = 's'; cell.v = String(cell.v); }
+    }
+  });
+  ws['!cols'] = cols.map(c => ({ wch: Math.max(10, c.length + 2, c === 'ean' ? 15 : 0) }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Medicoes');
+  return new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function buildBlob() {
+  if (cfg.fmt === 'xlsx') {
+    if (!window.XLSX) { toast('Biblioteca Excel não carregou (sem internet?). Exportado em TXT.'); return { blob: new Blob([buildTxt()], { type: 'text/plain;charset=utf-8' }), name: fileName().replace(/\.xlsx$/, '.txt') }; }
+    return { blob: buildXlsx(), name: fileName() };
+  }
+  return { blob: new Blob([buildTxt()], { type: 'text/plain;charset=utf-8' }), name: fileName() };
+}
+function renderRecords() {
+  updateBadge();
+  const t = $('#recTable');
+  $('#recEmpty').classList.toggle('hidden', records.length > 0);
+  $('#recMeta').textContent = records.length ? records.length + (records.length === 1 ? ' caixa' : ' caixas') : '';
+  t.innerHTML = '';
+  if (!records.length) { $('#preview').textContent = '(vazio)'; return; }
+  const u = cfg.unit, dd = Math.max(0, +cfg.dimDec);
+  t.innerHTML = '<thead><tr><th>Fornecedor</th><th>Artigo</th><th class="n">C</th><th class="n">L</th><th class="n">A</th><th class="n">m³</th><th class="hide-sm">Data</th><th></th></tr></thead><tbody></tbody>';
+  const tb = t.querySelector('tbody');
+  const cell = (txt, cls, sub) => { const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = txt; if (sub) { const s2 = document.createElement('span'); s2.className = 'sub2'; s2.textContent = sub; td.appendChild(s2); } return td; };
+  records.slice().reverse().forEach(r => {
+    const tr = document.createElement('tr');
+    tr.append(cell(r.fornecedor || '—'), cell(r.artigo, '', r.ean),
+      cell(fmt(fromMM(r.c_mm), dd), 'n'), cell(fmt(fromMM(r.l_mm), dd), 'n'), cell(fmt(fromMM(r.a_mm), dd), 'n'),
+      cell(fmt(r.c_mm * r.l_mm * r.a_mm / 1e9, +cfg.volDec), 'n'), cell(fieldValue(r, 'data'), 'hide-sm', fieldValue(r, 'hora')));
+    const td = document.createElement('td'); td.className = 'act';
+    const wrap = document.createElement('div'); wrap.className = 'btns';
+    const e = document.createElement('button'); e.className = 'btn sm icon quiet'; e.title = 'Editar'; e.setAttribute('aria-label', 'Editar'); e.innerHTML = icon('pencil');
+    e.onclick = () => editRecord(r.id);
+    const x = document.createElement('button'); x.className = 'btn sm icon quiet danger'; x.title = 'Apagar'; x.setAttribute('aria-label', 'Apagar'); x.innerHTML = icon('trash');
+    x.onclick = () => { if (confirm('Apagar este registo?')) { records = records.filter(q => q.id !== r.id); store.set('mc_records', records); renderRecords(); } };
+    wrap.append(e, x); td.appendChild(wrap); tr.appendChild(td); tb.appendChild(tr);
+  });
+  $('#preview').textContent = buildTxt() || '(vazio)';
+}
+function editRecord(id) {
+  const r = records.find(q => q.id === id); if (!r) return;
+  records = records.filter(q => q.id !== id); store.set('mc_records', records);
+  $('#fFornecedor').value = r.fornecedor; $('#fArtigo').value = r.artigo; $('#fEan').value = r.ean || '';
+  $('#fPeso').value = isFinite(r.peso) ? r.peso : ''; $('#fQtd').value = isFinite(r.qtd) ? r.qtd : '';
+  setDim('fC', r.c_mm); setDim('fL', r.l_mm); setDim('fA', r.a_mm); lastMethod = r.metodo || 'manual';
+  $('nav button[data-tab="medir"]').click();
+  toast('A editar: corrija e volte a guardar');
+}
+$('#btnExport').addEventListener('click', () => {
+  if (!records.length) return toast('Não há registos');
+  const { blob, name } = buildBlob();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+$('#btnShare').addEventListener('click', async () => {
+  if (!records.length) return toast('Não há registos');
+  const { blob, name } = buildBlob();
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); } catch {}
+  } else toast('Partilha não suportada; use Descarregar');
+});
+$('#btnWipe').addEventListener('click', () => {
+  if (records.length && confirm('Apagar TODOS os ' + records.length + ' registos? Exporte primeiro se precisar deles.')) { records = []; store.set('mc_records', records); renderRecords(); }
+});
+
+/* ---------- Código de barras ---------- */
+let scanStream = null, scanLoop = null, zxingReader = null, scanTarget = null;
+async function startScan(targetId) {
+  scanTarget = targetId;
+  $('#scanBox').classList.remove('hidden'); $('#scanMsg').textContent = 'A procurar código de barras';
+  const video = $('#scanVideo');
+  try {
+    if ('BarcodeDetector' in window) {
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } } });
+      video.srcObject = scanStream; await video.play();
+      const det = new BarcodeDetector();
+      const tick = async () => {
+        if (!scanStream) return;
+        try { const codes = await det.detect(video); if (codes.length) return gotCode(codes[0].rawValue); } catch {}
+        scanLoop = setTimeout(tick, 150);
+      };
+      tick();
+    } else if (window.ZXing) {
+      zxingReader = new ZXing.BrowserMultiFormatReader();
+      zxingReader.decodeFromConstraints({ video: { facingMode: 'environment' } }, video, (res) => { if (res) gotCode(res.getText()); });
+    } else {
+      $('#scanMsg').textContent = 'Leitor de códigos indisponível neste browser. Introduza o código à mão.';
+    }
+  } catch (e) {
+    $('#scanMsg').textContent = 'Sem acesso à câmara (' + (e.name || e) + '). A app precisa de HTTPS e de permissão da câmara.';
+  }
+}
+function stopScan() {
+  clearTimeout(scanLoop);
+  if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  if (zxingReader) { try { zxingReader.reset(); } catch {} zxingReader = null; }
+  $('#scanBox').classList.add('hidden');
+}
+function gotCode(v) {
+  $('#' + scanTarget).value = v; stopScan();
+  if (navigator.vibrate) navigator.vibrate(80);
+  toast('Lido: ' + v);
+}
+$$('[data-scan]').forEach(b => b.addEventListener('click', () => { stopScan(); startScan(b.dataset.scan); }));
+$('#scanStop').addEventListener('click', stopScan);
+
+/* ---------- Medição por foto (objeto de referência) ---------- */
+const pc = $('#photoCanvas'), pctx = pc.getContext('2d');
+let img = null, pmMode = 'ref', pts = { ref: [], c: [], l: [], a: [] };
+const colors = { ref: '#ffd400', c: '#36c', l: '#2a9d4b', a: '#d9480f' };
+const names = { ref: 'referência', c: 'comprimento', l: 'largura', a: 'altura' };
+$('#btnPhoto').addEventListener('click', () => { $('#photoPanel').classList.toggle('hidden'); });
+$('#photoClose').addEventListener('click', () => $('#photoPanel').classList.add('hidden'));
+$('#refType').addEventListener('change', () => { $('#refCustomWrap').classList.toggle('hidden', $('#refType').value !== 'custom'); computePhoto(); });
+$('#refCustom').addEventListener('input', computePhoto);
+$('#photoTake').addEventListener('click', () => $('#photoInput').click());
+$('#photoInput').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const im = new Image();
+  im.onload = () => { img = im; const s = Math.min(1, 1600 / Math.max(im.width, im.height)); pc.width = im.width * s; pc.height = im.height * s; pts = { ref: [], c: [], l: [], a: [] }; setPm('ref'); $('#photoWrap').classList.remove('hidden'); drawPhoto(); };
+  im.src = URL.createObjectURL(f); e.target.value = '';
+});
+function setPm(m) { pmMode = m; $$('[data-pm]').forEach(b => b.classList.toggle('sel', b.dataset.pm === m)); $('#photoMsg').textContent = 'Toque nos 2 extremos da ' + names[m]; }
+$$('[data-pm]').forEach(b => b.addEventListener('click', () => { setPm(b.dataset.pm); pts[b.dataset.pm] = []; drawPhoto(); }));
+$('#photoClear').addEventListener('click', () => { pts = { ref: [], c: [], l: [], a: [] }; setPm('ref'); drawPhoto(); });
+pc.addEventListener('pointerdown', e => {
+  if (!img) return;
+  const r = pc.getBoundingClientRect();
+  const p = { x: (e.clientX - r.left) * pc.width / r.width, y: (e.clientY - r.top) * pc.height / r.height };
+  if (pts[pmMode].length >= 2) pts[pmMode] = [];
+  pts[pmMode].push(p); drawPhoto(); computePhoto();
+  if (pts[pmMode].length === 2) { const order = ['ref','c','l','a']; const nx = order.find(k => pts[k].length < 2); if (nx) setPm(nx); else $('#photoMsg').textContent = 'Concluído. Verifique os valores abaixo'; }
+});
+function drawPhoto() {
+  if (!img) return;
+  pctx.drawImage(img, 0, 0, pc.width, pc.height);
+  const lw = Math.max(2, pc.width / 300);
+  for (const k of Object.keys(pts)) {
+    pctx.strokeStyle = pctx.fillStyle = colors[k]; pctx.lineWidth = lw;
+    pts[k].forEach(p => { pctx.beginPath(); pctx.arc(p.x, p.y, lw * 3, 0, 7); pctx.fill(); });
+    if (pts[k].length === 2) { pctx.beginPath(); pctx.moveTo(pts[k][0].x, pts[k][0].y); pctx.lineTo(pts[k][1].x, pts[k][1].y); pctx.stroke(); }
+  }
+}
+const dist2d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function computePhoto() {
+  if (pts.ref.length < 2) return;
+  const refMM = $('#refType').value === 'custom' ? parseNum($('#refCustom').value) : parseFloat($('#refType').value);
+  const pxRef = dist2d(pts.ref[0], pts.ref[1]); if (!(pxRef > 0 && refMM > 0)) return;
+  const mmPerPx = refMM / pxRef;
+  const map = { c: 'fC', l: 'fL', a: 'fA' };
+  for (const k of ['c','l','a']) if (pts[k].length === 2) { setDim(map[k], dist2d(pts[k][0], pts[k][1]) * mmPerPx); lastMethod = 'foto'; }
+}
+
+/* ---------- Medição AR (WebXR hit-test) ---------- */
+const AR_STEPS = [
+  'Aponte o círculo para o <b>canto 1</b> da face de cima da caixa e toque em Marcar.',
+  'Aponte para o <b>canto 2</b> (ao longo do comprimento) e marque.',
+  'Aponte para o <b>canto 3</b> (ao longo da largura, a partir do canto 2) e marque.',
+  'Aponte para o <b>chão/superfície</b> ao lado da caixa (base) e marque, para obter a altura.'
+];
+let xr = null;
+async function checkAR() {
+  const el = $('#arSupport');
+  if (!navigator.xr) { el.textContent = 'Indisponível neste browser. No iPhone, use a foto'; $('#btnAR').disabled = true; return; }
+  try {
+    const ok = await navigator.xr.isSessionSupported('immersive-ar');
+    if (!ok) { el.textContent = 'Este dispositivo não suporta AR na web'; $('#btnAR').disabled = true; }
+    else el.textContent = '3 cantos do topo e 1 ponto no chão';
+  } catch { $('#btnAR').disabled = true; }
+}
+checkAR();
+$('#btnAR').addEventListener('click', startAR);
+async function startAR() {
+  const overlay = $('#arOverlay');
+  try {
+    const session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay'], domOverlay: { root: overlay } });
+    overlay.classList.remove('hidden');
+    const canvas = $('#glCanvas');
+    const gl = canvas.getContext('webgl', { xrCompatible: true, alpha: true });
+    await gl.makeXRCompatible();
+    session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
+    const refSpace = await session.requestReferenceSpace('local');
+    const viewerSpace = await session.requestReferenceSpace('viewer');
+    const hitSource = await session.requestHitTestSource({ space: viewerSpace });
+    xr = { session, gl, refSpace, hitSource, hit: null, points: [] };
+    session.addEventListener('end', () => { overlay.classList.add('hidden'); xr = null; });
+    arUpdateText();
+    session.requestAnimationFrame(onXRFrame);
+  } catch (e) {
+    overlay.classList.add('hidden');
+    toast('Não foi possível iniciar AR: ' + (e.message || e));
+  }
+}
+function onXRFrame(t, frame) {
+  if (!xr) return;
+  const { session, gl } = xr;
+  session.requestAnimationFrame(onXRFrame);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, session.renderState.baseLayer.framebuffer);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  const res = frame.getHitTestResults(xr.hitSource);
+  if (res.length) { const p = res[0].getPose(xr.refSpace); xr.hit = p ? p.transform.position : null; } else xr.hit = null;
+  $('#arCross').classList.toggle('nohit', !xr.hit);
+  if (xr.points.length > 0 && xr.points.length < 4 && xr.hit) arUpdateText(true);
+}
+const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * 1000; // mm
+function arUpdateText(live) {
+  if (!xr) return;
+  const P = xr.points, n = P.length;
+  let s = n < 4 ? '<b>Passo ' + (n + 1) + '/4.</b> ' + AR_STEPS[n] : '<b>Concluído.</b>';
+  if (n >= 2) s += '<br>C = ' + (d3(P[0], P[1]) / 10).toFixed(1) + ' cm';
+  if (n >= 3) s += ' · L = ' + (d3(P[1], P[2]) / 10).toFixed(1) + ' cm';
+  if (n === 4) s += ' · A = ' + (arHeight() / 10).toFixed(1) + ' cm';
+  if (live && xr.hit && n > 0 && n < 3) s += '<br><span style="opacity:.8">Distância atual: ' + (d3(P[n - 1], xr.hit) / 10).toFixed(1) + ' cm</span>';
+  if (live && xr.hit && n === 3) s += '<br><span style="opacity:.8">Altura atual: ' + (((P[0].y + P[1].y + P[2].y) / 3 - xr.hit.y) * 100).toFixed(1) + ' cm</span>';
+  $('#arTop').innerHTML = s;
+}
+function arHeight() { const P = xr.points; return Math.abs((P[0].y + P[1].y + P[2].y) / 3 - P[3].y) * 1000; }
+$('#arMark').addEventListener('click', () => {
+  if (!xr) return;
+  if (!xr.hit) return toast('Sem superfície detetada: mova o telemóvel devagar');
+  if (xr.points.length >= 4) return;
+  xr.points.push({ x: xr.hit.x, y: xr.hit.y, z: xr.hit.z });
+  if (navigator.vibrate) navigator.vibrate(40);
+  if (xr.points.length === 4) {
+    const P = xr.points;
+    setDim('fC', d3(P[0], P[1])); setDim('fL', d3(P[1], P[2])); setDim('fA', arHeight());
+    lastMethod = 'ar';
+    arUpdateText();
+    setTimeout(() => { if (xr) xr.session.end(); toast('Medidas preenchidas. Confirme e guarde.'); }, 1200);
+  } else arUpdateText();
+});
+$('#arUndo').addEventListener('click', () => { if (xr && xr.points.length) { xr.points.pop(); arUpdateText(); } });
+$('#arExit').addEventListener('click', () => { if (xr) xr.session.end(); });
+
+/* ---------- Init ---------- */
+applyUnit(); updateBadge(); updateVol();
+const keepF = store.get('mc_lastSupplier', '');
+if (cfg.keep === '1' && keepF) $('#fFornecedor').value = keepF;
+$('#fFornecedor').addEventListener('change', () => store.set('mc_lastSupplier', $('#fFornecedor').value.trim()));
+})();
+</script>
+</body>
+</html>
