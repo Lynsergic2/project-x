@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autocolantes Project - X</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #171717; background: #fff; }
+  .info { padding: 16px; max-width: 190mm; margin: 0 auto; font-size: 14px; line-height: 20px; }
+  .info h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+  .info ol { margin: 0; padding-left: 20px; }
+  .info button { margin-top: 12px; height: 44px; padding: 0 16px; font: inherit; font-weight: 500; border-radius: 8px; border: 1px solid #171717; background: #171717; color: #fff; }
+  .sheet { width: 190mm; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 8mm; padding: 4mm 0; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 2mm; }
+  .cut { padding: 2mm; border: 0.2mm dashed #999; }
+  .mark { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .m100 { width: 100mm; height: 100mm; }
+  .m50 { width: 50mm; height: 50mm; }
+  .cap { font-size: 9pt; color: #555; }
+  .break { flex-basis: 100%; height: 0; }
+  @media print { .info { display: none; } .sheet { padding: 0; } }
+</style>
+</head>
+<body>
+<div class="info">
+  <h1>Autocolantes de referência Project - X</h1>
+  <ol>
+    <li>Imprima em tamanho real: na janela de impressão escolha "Tamanho real" ou escala 100%, nunca "Ajustar à página"</li>
+    <li>Meça o lado preto com uma régua. Se não der 100 mm ou 50 mm exatos, escreva a medida real na app</li>
+    <li>Recorte pela linha tracejada. Pode imprimir em papel autocolante ou colar com fita</li>
+  </ol>
+  <button onclick="window.print()">Imprimir</button>
+</div>
+<div class="sheet">
+  <div class="cell"><div class="cut"><svg class="mark m100" viewBox="0 0 10 10" aria-label="Autocolante de referência"><rect width="10" height="10" fill="#000"/><rect x="3" y="3" width="4" height="4" fill="#fff"/></svg></div><span class="cap">10 cm · Project - X</span></div>
+  <div class="cell"><div class="cut"><svg class="mark m50" viewBox="0 0 10 10" aria-label="Autocolante de referência"><rect width="10" height="10" fill="#000"/><rect x="3" y="3" width="4" height="4" fill="#fff"/></svg></div><span class="cap">5 cm</span><div class="cut"><svg class="mark m50" viewBox="0 0 10 10" aria-label="Autocolante de referência"><rect width="10" height="10" fill="#000"/><rect x="3" y="3" width="4" height="4" fill="#fff"/></svg></div><span class="cap">5 cm</span></div>
+  <div class="break"></div>
+  <div class="cell"><div class="cut"><svg class="mark m100" viewBox="0 0 10 10" aria-label="Autocolante de referência"><rect width="10" height="10" fill="#000"/><rect x="3" y="3" width="4" height="4" fill="#fff"/></svg></div><span class="cap">10 cm · Project - X</span></div>
+  <div class="cell"><div class="cut"><svg class="mark m50" viewBox="0 0 10 10" aria-label="Autocolante de referência"><rect width="10" height="10" fill="#000"/><rect x="3" y="3" width="4" height="4" fill="#fff"/></svg></div><span class="cap">5 cm</span><div class="cut"><svg class="mark m50" viewBox="0 0 10 10" aria-label="Autocolante de referência"><rect width="10" height="10" fill="#000"/><rect x="3" y="3" width="4" height="4" fill="#fff"/></svg></div><span class="cap">5 cm</span></div>
+</div>
+</body>
+</html>

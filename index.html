@@ -218,22 +218,28 @@
   <div class="card">
     <div class="card-h"><h2>Medidas</h2><span class="meta">C × L × A em <span class="uLbl">cm</span></span></div>
     <div class="methods">
-      <button class="method main" id="btnAuto"><i data-i="camera"></i><div><b>Câmara automática</b><span>Aponte e veja as medidas em direto. iPhone e Android</span></div></button>
+      <button class="method main" id="btnAuto"><i data-i="camera"></i><div><b>Câmara automática</b><span>Aponte e veja as medidas em direto, com o autocolante. iPhone e Android</span></div></button>
       <button class="method" id="btnAR"><i data-i="box"></i><div><b>Medir em AR</b><span id="arSupport">A verificar o dispositivo</span></div></button>
     </div>
     <button class="btn quiet sm" id="btnPhoto" style="margin-top:8px">Marcar pontos à mão numa foto</button>
 
     <div id="autoPanel" class="hidden sub">
       <ol class="steps">
-        <li>Pouse uma <b>folha A4</b> em cima da caixa e aponte para o topo, com a face inteira à vista. Grave o C e o L</li>
-        <li>Encoste a folha a uma face lateral e aponte para essa face. Grave o A</li>
+        <li>Cole o <b>autocolante</b> no topo da caixa e aponte para o topo, com a face inteira à vista. Grave o C e o L</li>
+        <li>Passe o autocolante para uma face lateral e aponte para essa face. Grave o A</li>
       </ol>
       <div style="margin-top:12px"><label for="autoRef">Referência</label>
-        <select id="autoRef">
-          <option value="a4">Folha A4, 210 × 297 mm</option>
-          <option value="card">Cartão bancário, 54 × 85,6 mm</option>
-        </select>
-        <p class="hint" style="margin-top:4px">Em caixas mais pequenas do que uma folha A4, use um cartão bancário</p></div>
+        <div class="with-btn">
+          <select id="autoRef">
+            <option value="m100">Autocolante de 10 cm</option>
+            <option value="m50">Autocolante de 5 cm</option>
+            <option value="a4">Folha A4, 210 × 297 mm</option>
+            <option value="card">Cartão bancário, 54 × 85,6 mm</option>
+          </select>
+          <a class="btn" href="autocolantes.pdf" target="_blank" rel="noopener" style="flex:0 0 auto;text-decoration:none"><i data-i="download"></i>Imprimir</a>
+        </div>
+        <div id="markSizeWrap" class="field" style="margin-top:8px"><label for="markSize">Lado real do autocolante impresso, mm <span class="opt">meça com uma régua</span></label><input id="markSize" class="num" inputmode="decimal"></div>
+        <p class="hint" style="margin-top:4px">Use o de 10 cm em caixas grandes e o de 5 cm em caixas pequenas</p></div>
       <div class="seg" style="margin-top:12px">
         <button class="on" data-face="top">1. Topo, C × L</button>
         <button data-face="side">2. Lado, A</button>
@@ -242,7 +248,7 @@
         <div class="live">
           <video id="liveVideo" playsinline muted></video>
           <canvas id="liveOverlay"></canvas>
-          <div class="live-read"><span class="dot" id="liveDot"></span><span id="liveRead">A procurar a folha</span></div>
+          <div class="live-read"><span class="dot" id="liveDot"></span><span id="liveRead">A procurar a referência</span></div>
         </div>
         <div class="btns" style="margin-top:8px">
           <button class="btn quiet" id="liveStop" style="flex:0 0 auto">Fechar</button>
@@ -727,7 +733,31 @@ function loadCV() {
   cvPromise.catch(() => { cvPromise = null; });
   return cvPromise;
 }
-const REFS = { a4: [210, 297], card: [53.98, 85.6] };
+const REFS = { a4: [210, 297], card: [53.98, 85.6], m100: [100, 100], m50: [50, 50] };
+const isMark = k => k === 'm100' || k === 'm50';
+/* Tamanho real do autocolante (a impressora pode escalar ligeiramente) */
+let markSizes = Object.assign({ m100: 100, m50: 50 }, store.get('mc_marks', {}));
+function syncMarkUI() {
+  const k = $('#autoRef').value; $('#markSizeWrap').classList.toggle('hidden', !isMark(k));
+  if (isMark(k)) { $('#markSize').value = String(markSizes[k]).replace('.', ','); REFS[k] = [markSizes[k], markSizes[k]]; }
+}
+$('#markSize').addEventListener('change', () => {
+  const k = $('#autoRef').value, v = parseNum($('#markSize').value);
+  if (isMark(k) && v > 10 && v < 300) { markSizes[k] = v; REFS[k] = [v, v]; store.set('mc_marks', markSizes); if (live) live.hist = []; }
+});
+Object.keys(markSizes).forEach(k => { REFS[k] = [markSizes[k], markSizes[k]]; });
+/* Confirma o padrão do autocolante: quadrado preto com um quadrado branco ao centro */
+function markPattern(gray, q) {
+  const h = homography([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], q);
+  if (!h) return false;
+  const at = (u, v2) => { const pt = applyH(h, { x: u, y: v2 }); const x = Math.round(pt.x), y = Math.round(pt.y); if (x < 0 || y < 0 || x >= gray.cols || y >= gray.rows) return null; return gray.ucharPtr(y, x)[0]; };
+  const inner = [[.5, .5], [.42, .42], [.58, .42], [.58, .58], [.42, .58]].map(([u, v2]) => at(u, v2));
+  const ring = [[.15, .5], [.85, .5], [.5, .15], [.5, .85], [.15, .15], [.85, .15], [.85, .85], [.15, .85]].map(([u, v2]) => at(u, v2));
+  if (inner.includes(null) || ring.includes(null)) return false;
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const ok = avg(inner) - avg(ring) > 45 && Math.max(...ring) < avg(inner) - 20;
+  return ok ? { black: avg(ring), white: avg(inner) } : false;
+}
 function orderQuad(pts) {
   const cx = pts.reduce((a, p) => a + p.x, 0) / 4, cy = pts.reduce((a, p) => a + p.y, 0) / 4;
   const o = pts.slice().sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
@@ -777,7 +807,37 @@ function detectFace(cv, srcCanvas, refKey) {
   const white = new cv.Mat(); cv.inRange(hsv, lo, hi, white); lo.delete(); hi.delete(); hsv.delete();
   const k5 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
   cv.morphologyEx(white, white, cv.MORPH_OPEN, k5); cv.morphologyEx(white, white, cv.MORPH_CLOSE, k5);
-  let refs = findQuads(cv, white, total * 0.004, total * 0.8).filter(c => c.fill > 0.8 && Math.abs(sidesRatio(c.q) - want) / want < 0.35);
+  let refs = [];
+  if (isMark(refKey)) {
+    const dark = new cv.Mat();
+    cv.threshold(gray, dark, Math.max(60, Math.min(110, mean * 0.6)), 255, cv.THRESH_BINARY_INV);
+    refs = findQuads(cv, dark, total * 0.0006, total * 0.5).filter(c => c.fill > 0.8 && sidesRatio(c.q) < 1.6 && markPattern(gray, c.q));
+    if (!refs.length) {
+      const ad = new cv.Mat(); const bs = (Math.round(Math.max(img.cols, img.rows) / 10) | 1);
+      cv.adaptiveThreshold(gray, ad, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY_INV, Math.max(31, bs), 20);
+      refs = findQuads(cv, ad, total * 0.0006, total * 0.5).filter(c => c.fill > 0.8 && sidesRatio(c.q) < 1.6 && markPattern(gray, c.q));
+      ad.delete();
+    }
+    dark.delete();
+    // Segunda passagem com o limiar a meio entre o preto e o branco do próprio autocolante,
+    // para a aresta ficar no sítio certo (um limiar baixo encolhe o quadrado e aumenta as medidas)
+    if (refs.length) {
+      refs.sort((a, b) => b.area - a.area);
+      const r0 = refs[0], pat = markPattern(gray, r0.q);
+      if (pat) {
+        const c0 = { x: r0.q.reduce((a, p) => a + p.x, 0) / 4, y: r0.q.reduce((a, p) => a + p.y, 0) / 4 };
+        const d2 = new cv.Mat(); cv.threshold(gray, d2, (pat.black + pat.white) / 2, 255, cv.THRESH_BINARY_INV);
+        const again = findQuads(cv, d2, r0.area * 0.8, r0.area * 1.4).filter(c => {
+          const cc = { x: c.q.reduce((a, p) => a + p.x, 0) / 4, y: c.q.reduce((a, p) => a + p.y, 0) / 4 };
+          return Math.hypot(cc.x - c0.x, cc.y - c0.y) < Math.sqrt(r0.area) * 0.15 && c.fill > 0.8 && sidesRatio(c.q) < 1.6;
+        }).sort((a, b) => Math.abs(a.area - r0.area) - Math.abs(b.area - r0.area));
+        if (again.length) refs = [again[0]];
+        d2.delete();
+      }
+    }
+  } else {
+    refs = findQuads(cv, white, total * 0.004, total * 0.8).filter(c => c.fill > 0.8 && Math.abs(sidesRatio(c.q) - want) / want < 0.35);
+  }
   white.delete();
   // 2) Contornos (Canny) para a face e como alternativa para a referência
   const blur = new cv.Mat(); cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
@@ -786,18 +846,29 @@ function detectFace(cv, srcCanvas, refKey) {
   const k3 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
   cv.dilate(edges, edges, k3); cv.dilate(edges, edges, k3);
   const quads = findQuads(cv, edges, total * 0.004, total * 0.97);
-  edges.delete(); blur.delete(); gray.delete(); k3.delete(); k5.delete(); img.delete();
-  if (!refs.length) refs = quads.filter(c => c.fill > 0.85 && Math.abs(sidesRatio(c.q) - want) / want < 0.25);
-  if (!refs.length) return null;
+  edges.delete(); blur.delete(); k3.delete(); k5.delete(); img.delete();
+  if (!refs.length && !isMark(refKey)) refs = quads.filter(c => c.fill > 0.85 && Math.abs(sidesRatio(c.q) - want) / want < 0.25);
+  if (!refs.length) { gray.delete(); return null; }
   refs.sort((a, b) => b.area - a.area);
   const ref = refs[0];
+  // Afina os cantos da referência ao subpíxel: num autocolante pequeno, 1 px de erro pesa vários %
+  try {
+    const cm = cv.matFromArray(4, 1, cv.CV_32FC2, ref.q.flatMap(p => [p.x, p.y]));
+    const ws = Math.max(2, Math.min(4, Math.round(Math.sqrt(ref.area) / 20)));
+    cv.cornerSubPix(gray, cm, new cv.Size(ws, ws), new cv.Size(-1, -1), new cv.TermCriteria(cv.TermCriteria_EPS + cv.TermCriteria_MAX_ITER, 30, 0.01));
+    const nq = [0, 1, 2, 3].map(i => ({ x: cm.data32F[i * 2], y: cm.data32F[i * 2 + 1] }));
+    if (nq.every((p, i) => Math.hypot(p.x - ref.q[i].x, p.y - ref.q[i].y) < ws * 1.5)) ref.q = nq;
+    cm.delete();
+  } catch (e) { /* mantém os cantos originais */ }
+  gray.delete();
   const rc = { x: ref.q.reduce((a, p) => a + p.x, 0) / 4, y: ref.q.reduce((a, p) => a + p.y, 0) / 4 };
-  const faces = quads.filter(c => c.area > ref.area * 1.15 && c.area < total * 0.97 && inQuad(c.q, rc)).sort((a, b) => a.area - b.area);
+  const minFace = isMark(refKey) ? 2.2 : 1.15;  // ignora a margem branca à volta do autocolante
+  const faces = quads.filter(c => c.area > ref.area * minFace && c.area < total * 0.97 && inQuad(c.q, rc)).sort((a, b) => a.area - b.area);
   let face = faces.length ? faces[0].q : null;
   // O contorno dilatado tem um anel interior e outro exterior: a média dos dois fica sobre a aresta real
   if (faces.length > 1 && faces[1].area < faces[0].area * 1.12) face = faces[0].q.map((p, i) => ({ x: (p.x + faces[1].q[i].x) / 2, y: (p.y + faces[1].q[i].y) / 2 }));
   const up = q => q.map(p => ({ x: p.x / sc, y: p.y / sc }));
-  if (!face) { face = ref.q.map(p => ({ x: rc.x + (p.x - rc.x) * 1.6, y: rc.y + (p.y - rc.y) * 1.6 })); }
+  if (!face) { const f = isMark(refKey) ? 3 : 1.6; face = ref.q.map(p => ({ x: rc.x + (p.x - rc.x) * f, y: rc.y + (p.y - rc.y) * f })); }
   return { ref: up(ref.q), face: up(face), faceFound: faces.length > 0 };
 }
 /* Homografia de 4 pontos (resolução direta 8x8) */
@@ -817,15 +888,21 @@ function homography(src, dst) {
   const h = b.map((v2, i) => v2 / A[i][i]); h.push(1); return h;
 }
 const applyH = (h, p) => { const d = h[6] * p.x + h[7] * p.y + h[8]; return { x: (h[0] * p.x + h[1] * p.y + h[2]) / d, y: (h[3] * p.x + h[4] * p.y + h[5]) / d }; };
+/* A perspetiva vem da própria face (um retângulo grande, logo estável) e a referência só dá a escala.
+   Retificar a face para um quadrado unitário deixa só uma escala por eixo; a referência, com lados
+   conhecidos L1 e L2 e perpendiculares, fixa essas duas escalas mesmo que esteja rodada. */
 function faceSizeMM(ref, face, refKey) {
   const [rs, rl] = REFS[refKey];
   const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const horiz = (d(ref[0], ref[1]) + d(ref[2], ref[3])) >= (d(ref[1], ref[2]) + d(ref[3], ref[0]));
-  const W = horiz ? rl : rs, H = horiz ? rs : rl;
-  const h = homography(ref, [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]);
+  const L1 = horiz ? rl : rs, L2 = horiz ? rs : rl;
+  const h = homography(face, [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]);
   if (!h) return null;
-  const q = face.map(p => applyH(h, p));
-  return { w: (d(q[0], q[1]) + d(q[2], q[3])) / 2, h: (d(q[1], q[2]) + d(q[3], q[0])) / 2 };
+  const q = ref.map(p => applyH(h, p));
+  const e1 = { x: ((q[1].x - q[0].x) + (q[2].x - q[3].x)) / 2, y: ((q[1].y - q[0].y) + (q[2].y - q[3].y)) / 2 };
+  const e2 = { x: ((q[3].x - q[0].x) + (q[2].x - q[1].x)) / 2, y: ((q[3].y - q[0].y) + (q[2].y - q[1].y)) / 2 };
+  const W = 1 / Math.hypot(e1.x / L1, e2.x / L2), H = 1 / Math.hypot(e1.y / L1, e2.y / L2);
+  return { w: W, h: H };
 }
 const ac = $('#autoCanvas'), actx = ac.getContext('2d');
 let auto = { step: 'top', img: null, ref: null, face: null, drag: null };
@@ -858,7 +935,7 @@ async function startLive() {
   lv.srcObject = stream; await lv.play().catch(() => {});
   live = { cv, stream, hist: [], cur: null, timer: null, off: document.createElement('canvas') };
   $('#liveBox').classList.remove('hidden'); $('#liveStartRow').classList.add('hidden');
-  msg.textContent = 'Mantenha a folha e a face inteira dentro da imagem';
+  msg.textContent = 'Mantenha o autocolante e a face inteira dentro da imagem';
   liveTick();
 }
 function stopLive() {
@@ -872,7 +949,7 @@ function liveTick() {
   if (!live) return;
   const t0 = performance.now();
   if (lv.readyState >= 2 && lv.videoWidth) {
-    const k = Math.min(1, 640 / Math.max(lv.videoWidth, lv.videoHeight));
+    const k = Math.min(1, 960 / Math.max(lv.videoWidth, lv.videoHeight));
     const w = Math.round(lv.videoWidth * k), h = Math.round(lv.videoHeight * k);
     if (live.off.width !== w) { live.off.width = w; live.off.height = h; lo.width = w; lo.height = h; }
     live.off.getContext('2d').drawImage(lv, 0, 0, w, h);
@@ -900,7 +977,7 @@ function liveTick() {
       }
     } else {
       live.hist = []; live.cur = null;
-      read.textContent = res ? 'Folha encontrada. Mostre a face inteira da caixa' : 'A procurar a folha';
+      read.textContent = res ? 'Referência encontrada. Mostre a face inteira' : 'A procurar a referência';
       dot.className = 'dot'; $('#liveRec').disabled = true;
     }
   }
@@ -924,7 +1001,9 @@ $('#liveRec').addEventListener('click', () => {
     setFace('top');
   }
 });
-$('#autoRef').addEventListener('change', () => { if (auto.img) runDetect(); });
+$('#autoRef').addEventListener('change', () => { syncMarkUI(); store.set('mc_ref', $('#autoRef').value); if (live) live.hist = []; if (auto.img) runDetect(); });
+try { const sr = store.get('mc_ref', 'm100'); if (REFS[sr]) $('#autoRef').value = sr; } catch {}
+syncMarkUI();
 $('#autoInput').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return; e.target.value = '';
   const im = new Image();
@@ -952,7 +1031,7 @@ async function runDetect() {
     const cx = ac.width / 2, cy = ac.height / 2, s = Math.min(ac.width, ac.height);
     const box = (w, h) => [{ x: cx - w, y: cy - h }, { x: cx + w, y: cy - h }, { x: cx + w, y: cy + h }, { x: cx - w, y: cy + h }];
     auto.ref = box(s * 0.12, s * 0.17); auto.face = box(s * 0.35, s * 0.3);
-    msg.textContent = 'Não encontrei a referência. Arraste os cantos amarelos para a folha e os azuis para a face da caixa';
+    msg.textContent = 'Não encontrei a referência. Arraste os cantos amarelos para a referência e os azuis para a face da caixa';
   } else {
     auto.ref = res.ref; auto.face = res.face;
     msg.textContent = res.faceFound ? 'Caixa detetada. Confirme os cantos e ajuste se for preciso' : 'Encontrei a referência, mas não a caixa inteira. Arraste os cantos azuis para os cantos da face';
@@ -1016,7 +1095,12 @@ async function checkAR() {
   try {
     const ok = await navigator.xr.isSessionSupported('immersive-ar');
     if (!ok) { el.textContent = 'Este dispositivo não suporta AR na web'; $('#btnAR').disabled = true; }
-    else el.textContent = '3 cantos do topo e 1 ponto no chão';
+    else {
+      el.textContent = 'Sem autocolante: 3 cantos do topo e 1 ponto no chão';
+      // Em Android com AR, a medição em AR passa a ser a opção principal
+      $('#btnAR').classList.add('main'); $('#btnAuto').classList.remove('main');
+      $('#btnAR').parentNode.insertBefore($('#btnAR'), $('#btnAuto'));
+    }
   } catch { $('#btnAR').disabled = true; }
 }
 checkAR();
