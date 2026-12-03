@@ -234,9 +234,10 @@
 
     <div id="autoPanel" class="hidden sub">
       <ol class="steps">
-        <li>Cole o <b>autocolante</b> no topo da caixa. Aponte de cima, com o topo inteiro à vista, e grave o C × L</li>
-        <li>Deixe o autocolante no topo. Recue um pouco e incline o telemóvel, cerca de 45°, até ver <b>o topo e a frente</b> da caixa, incluindo a aresta de baixo. Grave o A</li>
-        <li>Com comprimento fixo, cole o autocolante na ponta (a secção) e grave L × A de uma vez</li>
+        <li>Cole o <b>autocolante</b> no topo da caixa</li>
+        <li>Aponte na diagonal, cerca de 45°, até ver <b>o topo e a frente</b> da caixa inteiros, incluindo a aresta de baixo, onde toca na mesa</li>
+        <li>Quando aparecerem as 3 medidas, toque em Gravar. Se não aparecerem em 2 ou 3 segundos, toque em <b>Marcar cantos</b> e arraste os pontos</li>
+        <li>Com comprimento fixo, cole o autocolante na ponta (a secção) e grave L × A</li>
       </ol>
       <div style="margin-top:12px"><label for="autoRef">Referência</label>
         <div class="with-btn">
@@ -250,7 +251,7 @@
         </div>
         <div id="markSizeWrap" class="field" style="margin-top:8px"><label for="markSize">Lado real do autocolante impresso, mm <span class="opt">meça com uma régua</span></label><input id="markSize" class="num" inputmode="decimal"></div>
         <p class="hint" style="margin-top:4px">Use o de 10 cm em caixas grandes e o de 5 cm em caixas pequenas</p></div>
-      <div class="seg" style="margin-top:12px">
+      <div class="seg hidden" style="margin-top:12px">
         <button class="on" data-face="top" id="faceTopBtn">1. Topo, C × L</button>
         <button data-face="side" id="faceSideBtn">2. Altura, A</button>
       </div>
@@ -262,7 +263,7 @@
         <div class="live-read" style="border-radius:0 0 8px 8px"><span class="dot" id="liveDot"></span><span id="liveRead">A procurar a referência</span></div>
         <div class="btns" style="margin-top:8px">
           <button class="btn quiet" id="liveStop" style="flex:0 0 auto">Fechar</button>
-          <button class="btn" id="liveAdjust" style="flex:0 0 auto"><i data-i="pencil"></i>Ajustar à mão</button>
+          <button class="btn" id="liveAdjust" style="flex:0 0 auto"><i data-i="pencil"></i>Marcar cantos</button>
           <button class="btn accent" id="liveRec" disabled><i data-i="save"></i><span id="liveRecTx">Gravar C × L</span></button>
         </div>
       </div>
@@ -274,7 +275,7 @@
       <p class="hint" id="autoMsg"></p>
       <div id="autoWrap" class="hidden" style="margin-top:12px">
         <canvas id="autoCanvas"></canvas>
-        <div class="legend"><span><i class="sw ref"></i>Referência</span><span><i class="sw face"></i>Face da caixa</span><span id="lgFront" class="hidden"><i class="sw front"></i>Frente, até à mesa</span><span class="hint" style="margin:0">Arraste os cantos para acertar</span></div>
+        <div class="legend"><span><i class="sw ref"></i>Referência</span><span><i class="sw face"></i>Face da caixa</span><span id="lgFront" class="hidden"><i class="sw front"></i>Frente, até à mesa</span><span class="hint" style="margin:0">Arraste os pontos para os cantos</span></div>
         <div class="auto-res" id="autoRes"></div>
         <div class="btns" style="margin-top:8px">
           <button class="btn quiet" id="autoBack" style="flex:0 0 auto"><i data-i="camera"></i>Voltar à câmara</button>
@@ -520,7 +521,7 @@ function applyFixed() {
   if (typeof setFace === 'function' && $('#faceTopBtn')) {
     $('#faceTopBtn').textContent = fixedC ? 'Secção, L × A' : '1. Topo, C × L';
     $('#faceSideBtn').classList.toggle('hidden', !!fixedC);
-    if (fixedC && auto.step === 'side') setFace('top'); else setFace(auto.step);
+    setFace(fixedC ? 'top' : 'all');
   }
 }
 $$('#lenSeg [data-len]').forEach(b => b.addEventListener('click', () => {
@@ -979,8 +980,11 @@ function estimateHeight(support, faceQ, refQ, refKey) {
   const seg = (A, n) => { let hit = 0, cnt = 0; for (let k = 1; k < n; k++) { const t = k / n; const p = pose.proj(Mi.x + (Mj.x - Mi.x) * t, Mi.y + (Mj.y - Mi.y) * t, A); if (!p || p.x < 0 || p.y < 0 || p.x >= W || p.y >= H) return -1; hit += on(p); cnt++; } return hit / cnt; };
   const vert = (M0, A) => { let hit = 0, cnt = 0; for (let k = 1; k <= 16; k++) { hit += on(pose.proj(M0.x, M0.y, A * k / 17)); cnt++; } return hit / cnt; };
   const minA = Math.max(10, 0.04 * Math.max(pose.m.w, pose.m.h)), maxA = 2500;
+  const minPx = Math.max(12, 0.1 * Math.hypot(pose.fq[j].x - pose.fq[i].x, pose.fq[j].y - pose.fq[i].y));
   let best = null;
   for (let A = minA; A <= maxA; A += A < 300 ? 2 : A < 1000 ? 4 : 8) {
+    // A aresta de baixo tem de estar claramente afastada da de cima; numa vista de cima não há altura para ler
+    const pb = pose.proj(Mi.x, Mi.y, A); if (!pb || Math.hypot(pb.x - pose.fq[i].x, pb.y - pose.fq[i].y) < minPx) continue;
     const bot = seg(A, 30); if (bot < 0) break;  // saiu da imagem
     if (bot < 0.55) continue;
     const v = (vert(Mi, A) + vert(Mj, A)) / 2; if (v < 0.45) continue;
@@ -1101,7 +1105,7 @@ function faceSizeMM(ref, face, refKey) {
   return { w: W, h: H };
 }
 const ac = $('#autoCanvas'), actx = ac.getContext('2d');
-let auto = { step: 'top', img: null, ref: null, face: null, drag: null };
+let auto = { step: 'all', img: null, ref: null, face: null, drag: null };
 $('#btnAuto').addEventListener('click', () => {
   $('#autoPanel').classList.toggle('hidden');
   if (!$('#autoPanel').classList.contains('hidden')) loadCV().catch(() => {});
@@ -1109,7 +1113,7 @@ $('#btnAuto').addEventListener('click', () => {
 $$('.seg [data-face]').forEach(b => b.addEventListener('click', () => setFace(b.dataset.face)));
 function setFace(f) {
   auto.step = f; $$('.seg [data-face]').forEach(x => x.classList.toggle('on', x.dataset.face === f));
-  $('#liveRecTx').textContent = $('#autoRecTx').textContent = f === 'top' ? (fixedC ? 'Gravar L × A' : 'Gravar C × L') : 'Gravar A';
+  $('#liveRecTx').textContent = $('#autoRecTx').textContent = f === 'all' ? 'Gravar C × L × A' : f === 'top' ? (fixedC ? 'Gravar L × A' : 'Gravar C × L') : 'Gravar A';
   if (auto.img) applyAuto();
   if (live) live.hist = [];
 }
@@ -1151,7 +1155,7 @@ function liveTick() {
     if (live.off.width !== w) { live.off.width = w; live.off.height = h; lo.width = w; lo.height = h; }
     live.off.getContext('2d').drawImage(lv, 0, 0, w, h);
     let res = null;
-    const wantH = auto.step === 'side' && !fixedC;
+    const wantH = (auto.step === 'side' || auto.step === 'all') && !fixedC;
     const eC = toMM($('#fC').value), eL = toMM($('#fL').value);
     const expect = wantH && eC > 0 && eL > 0 ? { a: eC, b: eL } : null;
     try { res = detectFace(live.cv, live.off, $('#autoRef').value, { height: wantH, expect }); } catch (err) { console.error(err); }
@@ -1166,38 +1170,55 @@ function liveTick() {
       if (wantH) {
         if (res.height) {
           quad([res.height.topFront[0], res.height.topFront[1], res.height.bottom[1], res.height.bottom[0]], '#16a34a', 'rgba(22,163,74,.16)');
-          m = { w: 1, h: res.height.A };
+          m = auto.step === 'all' ? (m ? { w: m.w, h: m.h, A: res.height.A } : null) : { w: 1, h: res.height.A };
         } else {
           m = null; live.hist = []; live.cur = null; $('#liveRec').disabled = true;
-          read.textContent = 'Incline para ver a frente e a aresta de baixo'; dot.className = 'dot';
+          read.textContent = 'Incline para ver o topo e a frente, até à mesa'; dot.className = 'dot';
         }
       }
       if (m && isFinite(m.w) && isFinite(m.h) && m.w > 0 && m.h > 0) {
-        live.hist.push(m); if (live.hist.length > 7) live.hist.shift();
-        const W = median(live.hist.map(x => x.w)), H = median(live.hist.map(x => x.h));
-        const spread = Math.max(...live.hist.map(x => Math.abs(x.w - W) / W), ...live.hist.map(x => Math.abs(x.h - H) / H));
-        const stable = live.hist.length >= 4 && spread < 0.03;
-        live.cur = { w: W, h: H, stable };
+        live.hist.push(m); if (live.hist.length > 8) live.hist.shift();
+        const keys = Object.keys(m), med = {};
+        keys.forEach(k => { med[k] = median(live.hist.map(x => x[k])); });
+        // Só conta como estável se as últimas leituras concordam entre si (caixas impressas dão saltos)
+        const recent = live.hist.slice(-5);
+        const spread = recent.length < 5 ? 1 : Math.max(...keys.map(k => Math.max(...recent.map(x => Math.abs(x[k] - med[k]) / med[k]))));
+        const stable = spread < 0.04;
+        live.unstable = stable ? 0 : (live.unstable || 0) + 1;
         const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
-        read.textContent = auto.step === 'top'
-          ? (fixedC ? 'L ' + f(W) + ' × A ' + f(H) : f(Math.max(W, H)) + ' × ' + f(Math.min(W, H))) + ' ' + cfg.unit
-          : 'A ' + f(H) + ' ' + cfg.unit;
-        dot.className = 'dot ' + (stable ? 'ok' : 'wait');
-        $('#liveRec').disabled = false;
+        if (stable) {
+          live.cur = { w: med.w, h: med.h, A: med.A, stable };
+          read.textContent = (auto.step === 'all'
+            ? f(Math.max(med.w, med.h)) + ' × ' + f(Math.min(med.w, med.h)) + ' × ' + f(med.A)
+            : auto.step === 'top'
+              ? (fixedC ? 'L ' + f(med.w) + ' × A ' + f(med.h) : f(Math.max(med.w, med.h)) + ' × ' + f(Math.min(med.w, med.h)))
+              : 'A ' + f(med.h)) + ' ' + cfg.unit;
+          dot.className = 'dot ok'; $('#liveRec').disabled = false;
+        } else {
+          live.cur = null; $('#liveRec').disabled = true; dot.className = 'dot wait';
+          read.textContent = live.unstable > 12 ? 'Leitura instável. Toque em Marcar cantos' : 'A ler. Mantenha o telemóvel parado';
+        }
       }
     } else {
-      live.hist = []; live.cur = null;
+      live.hist = []; live.cur = null; live.unstable = (live.unstable || 0) + 1;
       if (res) { const lw = Math.max(2, w / 260); lctx.beginPath(); res.ref.forEach((p, i) => i ? lctx.lineTo(p.x, p.y) : lctx.moveTo(p.x, p.y)); lctx.closePath(); lctx.lineWidth = lw; lctx.strokeStyle = '#f2b705'; lctx.stroke(); }
-      read.textContent = res ? 'Não encontro as arestas. Use Ajustar à mão' : 'A procurar a referência';
+      read.textContent = res ? (live.unstable > 12 ? 'Não encontro a caixa. Toque em Marcar cantos' : 'Autocolante encontrado. A procurar a caixa') : 'A procurar o autocolante';
       dot.className = 'dot'; $('#liveRec').disabled = true;
     }
   }
   const spent = performance.now() - t0;
   live && (live.timer = setTimeout(liveTick, Math.max(30, 150 - spent)));
 }
-function commitFace(w, h, method, fromLive) {
+function commitFace(w, h, method, fromLive, A) {
   if (navigator.vibrate) navigator.vibrate(60);
   lastMethod = method;
+  if (auto.step === 'all' && !fixedC && A > 0) {
+    setDim('fC', Math.max(w, h)); setDim('fL', Math.min(w, h)); setDim('fA', A);
+    stopLive(); $('#autoWrap').classList.add('hidden'); auto.img = null;
+    toast('C, L e A gravados. Confirme e toque em Guardar registo');
+    $('#btnSave').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
   if (fixedC) {
     // Secção: a largura é a medida na horizontal e a altura na vertical
     setDim('fC', fixedC); setDim('fL', w); setDim('fA', h);
@@ -1219,8 +1240,8 @@ function commitFace(w, h, method, fromLive) {
     setFace('top');
   }
 }
-$('#liveRec').addEventListener('click', () => { if (live && live.cur) commitFace(live.cur.w, live.cur.h, 'camara-auto', true); });
-$('#autoRec').addEventListener('click', () => { if (auto.res) commitFace(auto.res.w, auto.res.h, 'camara-ajustada', false); });
+$('#liveRec').addEventListener('click', () => { if (live && live.cur) commitFace(live.cur.w, live.cur.h, 'camara-auto', true, live.cur.A); });
+$('#autoRec').addEventListener('click', () => { if (auto.res) commitFace(auto.res.w, auto.res.h, 'camara-marcada', false, auto.res.A); });
 $('#autoBack').addEventListener('click', () => { $('#autoWrap').classList.add('hidden'); auto.img = null; startLive(); });
 $('#liveAdjust').addEventListener('click', () => {
   if (!live || !live.off.width) return;
@@ -1233,13 +1254,9 @@ $('#liveAdjust').addEventListener('click', () => {
   const box = (bw, bh) => [{ x: cx - bw, y: cy - bh }, { x: cx + bw, y: cy - bh }, { x: cx + bw, y: cy + bh }, { x: cx - bw, y: cy + bh }];
   auto.ref = res ? res.ref : box(s0 * 0.08, s0 * 0.08);
   auto.face = res ? res.face : box(s0 * 0.35, s0 * 0.28);
-  auto.bottom = null;
-  if (auto.step === 'side' && !fixedC) {
-    if (res && res.height) auto.bottom = res.height.bottom.map(p => ({ x: p.x, y: p.y }));
-    else { const fq = orderQuad(auto.face); auto.bottom = [{ x: fq[3].x, y: fq[3].y + s0 * 0.25 }, { x: fq[2].x, y: fq[2].y + s0 * 0.25 }]; }
-  }
-  $('#autoWrap').classList.remove('hidden'); $('#lgFront').classList.toggle('hidden', !auto.bottom);
-  $('#autoMsg').textContent = auto.bottom ? 'Azul: os 4 cantos do topo. Verde: os 2 cantos de baixo da frente, onde a caixa toca na mesa' : 'Arraste os cantos azuis para os 4 cantos da face da caixa';
+  initHandles(res, s0);
+  $('#autoWrap').classList.remove('hidden');
+  $('#autoMsg').textContent = auto.bottom ? 'Azul: os 4 cantos do topo. Verde: os 2 cantos de baixo da frente, onde a caixa toca na mesa. Use a lupa para acertar' : 'Arraste os pontos azuis para os 4 cantos da face';
   applyAuto(); drawAuto();
   $('#autoWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
@@ -1268,7 +1285,7 @@ async function runDetect() {
   const off = document.createElement('canvas'); off.width = ac.width; off.height = ac.height;
   off.getContext('2d').drawImage(auto.img, 0, 0, off.width, off.height);
   let res = null;
-  try { res = detectFace(cv, off, $('#autoRef').value); } catch (err) { console.error(err); }
+  try { res = detectFace(cv, off, $('#autoRef').value, { height: auto.step === 'all' && !fixedC }); } catch (err) { console.error(err); }
   if (!res) {
     const cx = ac.width / 2, cy = ac.height / 2, s = Math.min(ac.width, ac.height);
     const box = (w, h) => [{ x: cx - w, y: cy - h }, { x: cx + w, y: cy - h }, { x: cx + w, y: cy + h }, { x: cx - w, y: cy + h }];
@@ -1276,8 +1293,9 @@ async function runDetect() {
     msg.textContent = 'Não encontrei a referência. Arraste os cantos amarelos para a referência e os azuis para a face da caixa';
   } else {
     auto.ref = res.ref; auto.face = res.face;
-    msg.textContent = res.faceFound ? 'Caixa detetada. Confirme os cantos e ajuste se for preciso' : 'Encontrei a referência, mas não a caixa inteira. Arraste os cantos azuis para os cantos da face';
+    msg.textContent = res.faceFound ? 'Caixa detetada. Confirme os cantos e ajuste se for preciso' : 'Encontrei o autocolante, mas não a caixa. Arraste os pontos para os cantos';
   }
+  initHandles(res, Math.min(ac.width, ac.height));
   drawAuto(); applyAuto();
 }
 function drawAuto() {
@@ -1309,6 +1327,19 @@ function drawAuto() {
     actx.beginPath(); actx.arc(lx, ly, R, 0, 7); actx.lineWidth = lw * 1.5; actx.strokeStyle = auto.drag.key === 'ref' ? '#f2b705' : auto.drag.key === 'bottom' ? '#16a34a' : '#2563eb'; actx.stroke();
   }
 }
+/* Pontos iniciais para marcar à mão: se a caixa não foi detetada, parte de um retângulo à volta do autocolante */
+function initHandles(res, s0) {
+  if (res && !res.faceFound) {
+    const rq = orderQuad(res.ref), c = { x: rq.reduce((a, p) => a + p.x, 0) / 4, y: rq.reduce((a, p) => a + p.y, 0) / 4 };
+    auto.face = rq.map(p => ({ x: c.x + (p.x - c.x) * 2.6, y: c.y + (p.y - c.y) * 2.6 }));
+  }
+  auto.bottom = null;
+  if ((auto.step === 'side' || auto.step === 'all') && !fixedC) {
+    if (res && res.height && res.faceFound) auto.bottom = res.height.bottom.map(p => ({ x: p.x, y: p.y }));
+    else { const fq = orderQuad(auto.face); const dy = s0 * 0.18; auto.bottom = [{ x: fq[3].x, y: fq[3].y + dy }, { x: fq[2].x, y: fq[2].y + dy }]; }
+  }
+  $('#lgFront').classList.toggle('hidden', !auto.bottom);
+}
 function applyAuto() {
   if (!auto.ref || !auto.face) return;
   const r = faceSizeMM(orderQuad(auto.ref), orderQuad(auto.face), $('#autoRef').value);
@@ -1326,9 +1357,10 @@ function applyAuto() {
     if (d1 < d0) auto.bottom.reverse();
     const fitA = (M0, b) => { let bA = 0, bd = 1e18; for (let A = 1; A <= 3000; A += 1) { const q = pose.proj(M0.x, M0.y, A); if (!q) break; const dd = (q.x - b.x) ** 2 + (q.y - b.y) ** 2; if (dd < bd) { bd = dd; bA = A; } } return bA; };
     const A = (fitA(pose.M[i], auto.bottom[0]) + fitA(pose.M[j], auto.bottom[1])) / 2;
-    auto.res = { w: 1, h: A };
-    const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
-    $('#autoRes').textContent = 'Altura: A ' + f(A) + ' ' + cfg.unit;
+    auto.res = auto.step === 'all' ? { w: r.w, h: r.h, A } : { w: 1, h: A };
+    $('#autoRes').textContent = auto.step === 'all'
+      ? 'C ' + f(Math.max(r.w, r.h)) + ' × L ' + f(Math.min(r.w, r.h)) + ' × A ' + f(A) + ' ' + cfg.unit
+      : 'Altura: A ' + f(A) + ' ' + cfg.unit;
     return;
   }
   $('#autoRes').textContent = auto.step === 'top'
