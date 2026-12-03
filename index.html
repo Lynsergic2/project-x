@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fafafa">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Project - X">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Project - X</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1079,6 +1085,7 @@ $('#arExit').addEventListener('click', () => { if (xr) xr.session.end(); });
 
 /* ---------- Init ---------- */
 applyUnit(); updateBadge(); updateVol();
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 const keepF = store.get('mc_lastSupplier', '');
 if (cfg.keep === '1' && keepF) $('#fFornecedor').value = keepF;
 $('#fFornecedor').addEventListener('change', () => store.set('mc_lastSupplier', $('#fFornecedor').value.trim()));

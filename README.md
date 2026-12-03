@@ -7,4 +7,4 @@ App web para telemóvel que mede caixas (C × L × A), calcula o volume em m³, 
 - Registos guardados no próprio telemóvel
 - Formato de exportação configurável no separador Exportação
 
-Publicada com GitHub Pages. Abra o link no telemóvel e use "Adicionar ao ecrã principal".
+Publicada com GitHub Pages. Instale-a no telemóvel: no iPhone, Safari > Partilhar > "Adicionar ao ecrã principal"; no Android, Chrome > menu > "Instalar app". Funciona sem rede depois da primeira abertura.
