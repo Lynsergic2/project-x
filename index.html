@@ -136,7 +136,7 @@
   .seg button.on { background:var(--card); color:var(--tx); box-shadow:0 1px 2px rgba(0,0,0,.06), 0 0 0 1px var(--line); }
   .live { position:relative; border-radius:8px; overflow:hidden; background:#000; }
   .live video { border-radius:0; }
-  .live canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .live canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; background:#000; }
   .live-read { position:absolute; left:8px; right:8px; bottom:8px; display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:8px; background:rgba(15,15,16,.78); color:#ededed; font-family:var(--mono); font-size:18px; line-height:24px; font-variant-numeric:tabular-nums; }
   .live-read .dot { width:8px; height:8px; border-radius:50%; background:#85858b; flex:0 0 8px; transition:background-color .15s var(--ease); }
   .live-read .dot.ok { background:#4cc38a; } .live-read .dot.wait { background:#f2b705; }
@@ -252,6 +252,7 @@
         </div>
         <div class="btns" style="margin-top:8px">
           <button class="btn quiet" id="liveStop" style="flex:0 0 auto">Fechar</button>
+          <button class="btn" id="liveAdjust" style="flex:0 0 auto"><i data-i="pencil"></i>Ajustar à mão</button>
           <button class="btn accent" id="liveRec" disabled><i data-i="save"></i><span id="liveRecTx">Gravar C × L</span></button>
         </div>
       </div>
@@ -265,6 +266,10 @@
         <canvas id="autoCanvas"></canvas>
         <div class="legend"><span><i class="sw ref"></i>Referência</span><span><i class="sw face"></i>Face da caixa</span><span class="hint" style="margin:0">Arraste os cantos para acertar</span></div>
         <div class="auto-res" id="autoRes"></div>
+        <div class="btns" style="margin-top:8px">
+          <button class="btn quiet" id="autoBack" style="flex:0 0 auto"><i data-i="camera"></i>Voltar à câmara</button>
+          <button class="btn accent" id="autoRec"><i data-i="save"></i><span id="autoRecTx">Gravar C × L</span></button>
+        </div>
       </div>
     </div>
 
@@ -846,7 +851,10 @@ function detectFace(cv, srcCanvas, refKey) {
   const k3 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
   cv.dilate(edges, edges, k3); cv.dilate(edges, edges, k3);
   const quads = findQuads(cv, edges, total * 0.004, total * 0.97);
-  edges.delete(); blur.delete(); k3.delete(); k5.delete(); img.delete();
+  // Arestas finas com limiares baixos: a aresta entre uma caixa branca e uma mesa clara é fraca
+  const thin = new cv.Mat(); cv.Canny(blur, thin, 20, 60);
+  const support = new cv.Mat(); cv.dilate(thin, support, k3); cv.dilate(support, support, k3);
+  blur.delete(); k3.delete(); k5.delete(); img.delete();
   if (!refs.length && !isMark(refKey)) refs = quads.filter(c => c.fill > 0.85 && Math.abs(sidesRatio(c.q) - want) / want < 0.25);
   if (!refs.length) { gray.delete(); return null; }
   refs.sort((a, b) => b.area - a.area);
@@ -863,13 +871,100 @@ function detectFace(cv, srcCanvas, refKey) {
   gray.delete();
   const rc = { x: ref.q.reduce((a, p) => a + p.x, 0) / 4, y: ref.q.reduce((a, p) => a + p.y, 0) / 4 };
   const minFace = isMark(refKey) ? 2.2 : 1.15;  // ignora a margem branca à volta do autocolante
-  const faces = quads.filter(c => c.area > ref.area * minFace && c.area < total * 0.97 && inQuad(c.q, rc)).sort((a, b) => a.area - b.area);
-  let face = faces.length ? faces[0].q : null;
-  // O contorno dilatado tem um anel interior e outro exterior: a média dos dois fica sobre a aresta real
-  if (faces.length > 1 && faces[1].area < faces[0].area * 1.12) face = faces[0].q.map((p, i) => ({ x: (p.x + faces[1].q[i].x) / 2, y: (p.y + faces[1].q[i].y) / 2 }));
+  // Candidatos: contornos fechados e quadriláteros montados a partir das linhas retas mais fortes.
+  // Os contornos falham em caixas de várias cores (cada cor fecha o seu contorno); as linhas não.
+  const cands = quads.filter(c => c.area > ref.area * minFace && c.area < total * 0.97 && ref.q.every(pt => inQuad(c.q, pt))).map(c => c.q);
+  try { cands.push(...lineQuads(cv, thin, ref.q, ref.area * minFace, total)); } catch (e) { console.error(e); }
+  // Pontuação: os lados assentam em arestas e, nos cantos, as arestas não continuam para fora.
+  // Uma fronteira de cor no meio da caixa é cruzada pelas arestas da caixa, por isso perde pontos.
+  const scored = cands.map(q => { const sp = edgeSupport(support, q); return { q, mean: sp.mean, min: sp.min, ext: sp.ext, score: sp.mean - 0.9 * sp.ext, area: quadArea(q) }; })
+    .filter(c => c.min >= 0.4);
+  const top = scored.reduce((m, c) => Math.max(m, c.score), -1);
+  // Entre os quase empatados fica o mais pequeno (o topo da caixa e não a mesa onde está pousada)
+  const near = scored.filter(c => c.score >= top - 0.08).sort((a, b) => a.area - b.area);
+  let best = near[0] || null;
+  if (best) best.good = best.score >= 0.45 && best.mean >= 0.65;
+  thin.delete(); support.delete(); edges.delete();
   const up = q => q.map(p => ({ x: p.x / sc, y: p.y / sc }));
+  let face = best ? best.q : null;
   if (!face) { const f = isMark(refKey) ? 3 : 1.6; face = ref.q.map(p => ({ x: rc.x + (p.x - rc.x) * f, y: rc.y + (p.y - rc.y) * f })); }
-  return { ref: up(ref.q), face: up(face), faceFound: faces.length > 0 };
+  return { ref: up(ref.q), face: up(face), faceFound: !!(best && best.good), score: best ? best.mean : 0 };
+}
+/* Fração de cada lado do quadrilátero que assenta sobre uma aresta da imagem */
+function edgeSupport(support, q) {
+  const fr = [];
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4]; let hit = 0, n = 0;
+    for (let t = 0.04; t <= 0.96; t += 0.023) {
+      const x = Math.round(a.x + (b.x - a.x) * t), y = Math.round(a.y + (b.y - a.y) * t);
+      if (x < 0 || y < 0 || x >= support.cols || y >= support.rows) { n++; continue; }
+      n++; if (support.ucharPtr(y, x)[0]) hit++;
+    }
+    fr.push(n ? hit / n : 0);
+  }
+  // Prolongamento de cada lado para lá dos seus cantos
+  let eh = 0, en = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], len = Math.hypot(b.x - a.x, b.y - a.y); if (len < 1) continue;
+    const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, ext = Math.max(8, len * 0.12);
+    for (const [o, sg] of [[b, 1], [a, -1]]) for (let t = 4; t <= ext; t += 2) {
+      const x = Math.round(o.x + sg * ux * t), y = Math.round(o.y + sg * uy * t); en++;
+      if (x >= 0 && y >= 0 && x < support.cols && y < support.rows && support.ucharPtr(y, x)[0]) eh++;
+    }
+  }
+  return { mean: fr.reduce((x, y) => x + y, 0) / 4, min: Math.min(...fr), ext: en ? eh / en : 0 };
+}
+/* Quadriláteros a partir de linhas (HoughLinesP): 2 pares de linhas quase paralelas, com o autocolante entre elas */
+function lineQuads(cv, thin, refQ, minArea, total) {
+  const W = thin.cols, H = thin.rows, diag = Math.hypot(W, H);
+  const L = new cv.Mat();
+  cv.HoughLinesP(thin, L, 1, Math.PI / 180, 30, Math.round(diag * 0.05), Math.round(diag * 0.02));
+  const rc = { x: refQ.reduce((a, p) => a + p.x, 0) / 4, y: refQ.reduce((a, p) => a + p.y, 0) / 4 };
+  const rr = Math.sqrt(quadArea(refQ));
+  const lines = [];
+  for (let i = 0; i < L.rows; i++) {
+    const x1 = L.data32S[i * 4], y1 = L.data32S[i * 4 + 1], x2 = L.data32S[i * 4 + 2], y2 = L.data32S[i * 4 + 3];
+    const len = Math.hypot(x2 - x1, y2 - y1); if (len < 1) continue;
+    const dx = (x2 - x1) / len, dy = (y2 - y1) / len, nx = -dy, ny = dx, rho = nx * x1 + ny * y1;
+    if (Math.abs(nx * rc.x + ny * rc.y - rho) < rr * 0.62) continue; // arestas do próprio autocolante
+    let ang = Math.atan2(dy, dx); if (ang < 0) ang += Math.PI; if (ang >= Math.PI) ang -= Math.PI;
+    let merged = false;
+    for (const l of lines) {
+      let da = Math.abs(l.ang - ang); da = Math.min(da, Math.PI - da);
+      if (da < 0.06 && Math.abs(l.nx * x1 + l.ny * y1 - l.rho) < 5 && Math.abs(l.nx * x2 + l.ny * y2 - l.rho) < 5) { l.len += len; merged = true; break; }
+    }
+    if (!merged) lines.push({ x: x1, y: y1, dx, dy, nx, ny, rho, ang, len });
+  }
+  L.delete();
+  lines.sort((a, b) => b.len - a.len);
+  const top = lines.slice(0, 16);
+  const side = l => Math.sign(l.nx * rc.x + l.ny * rc.y - l.rho);
+  const pairs = [];
+  for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) {
+    const a = top[i], b = top[j]; let da = Math.abs(a.ang - b.ang); da = Math.min(da, Math.PI - da);
+    if (da > 0.45) continue;
+    // o autocolante tem de ficar entre as duas linhas
+    const fa = { x: rc.x - (a.nx * rc.x + a.ny * rc.y - a.rho) * a.nx, y: rc.y - (a.nx * rc.x + a.ny * rc.y - a.rho) * a.ny };
+    const fb = { x: rc.x - (b.nx * rc.x + b.ny * rc.y - b.rho) * b.nx, y: rc.y - (b.nx * rc.x + b.ny * rc.y - b.rho) * b.ny };
+    if ((fa.x - rc.x) * (fb.x - rc.x) + (fa.y - rc.y) * (fb.y - rc.y) >= 0) continue;
+    pairs.push([a, b, Math.atan2(a.dy + Math.sign(a.dx * b.dx + a.dy * b.dy) * b.dy, a.dx + Math.sign(a.dx * b.dx + a.dy * b.dy) * b.dx)]);
+  }
+  const inter = (a, b) => { const det = a.nx * b.ny - a.ny * b.nx; if (Math.abs(det) < 1e-6) return null; return { x: (a.rho * b.ny - a.ny * b.rho) / det, y: (a.nx * b.rho - a.rho * b.nx) / det }; };
+  const out = [];
+  for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
+    let dAng = Math.abs(pairs[i][2] - pairs[j][2]) % Math.PI; dAng = Math.min(dAng, Math.PI - dAng);
+    if (dAng < 0.6) continue;
+    const [a1, a2] = pairs[i], [b1, b2] = pairs[j];
+    if ([a1, a2].some(x => x === b1 || x === b2)) continue;
+    const pts = [inter(a1, b1), inter(a1, b2), inter(a2, b2), inter(a2, b1)];
+    if (pts.some(p => !p || p.x < -0.03 * W || p.y < -0.03 * H || p.x > 1.03 * W || p.y > 1.03 * H)) continue;
+    const q = orderQuad(pts), ar = quadArea(q);
+    if (ar < minArea || ar > total * 0.95) continue;
+    if (!refQ.every(pt => inQuad(q, pt))) continue;
+    out.push(q);
+    if (out.length > 600) return out;
+  }
+  return out;
 }
 /* Homografia de 4 pontos (resolução direta 8x8) */
 function homography(src, dst) {
@@ -913,7 +1008,8 @@ $('#btnAuto').addEventListener('click', () => {
 $$('.seg [data-face]').forEach(b => b.addEventListener('click', () => setFace(b.dataset.face)));
 function setFace(f) {
   auto.step = f; $$('.seg [data-face]').forEach(x => x.classList.toggle('on', x.dataset.face === f));
-  $('#liveRecTx').textContent = f === 'top' ? 'Gravar C × L' : 'Gravar A';
+  $('#liveRecTx').textContent = $('#autoRecTx').textContent = f === 'top' ? 'Gravar C × L' : 'Gravar A';
+  if (auto.img) applyAuto();
   if (live) live.hist = [];
 }
 $('#autoPhoto').addEventListener('click', () => { stopLive(); $('#autoInput').click(); });
@@ -949,13 +1045,14 @@ function liveTick() {
   if (!live) return;
   const t0 = performance.now();
   if (lv.readyState >= 2 && lv.videoWidth) {
-    const k = Math.min(1, 960 / Math.max(lv.videoWidth, lv.videoHeight));
+    const k = Math.min(1, 800 / Math.max(lv.videoWidth, lv.videoHeight));
     const w = Math.round(lv.videoWidth * k), h = Math.round(lv.videoHeight * k);
     if (live.off.width !== w) { live.off.width = w; live.off.height = h; lo.width = w; lo.height = h; }
     live.off.getContext('2d').drawImage(lv, 0, 0, w, h);
     let res = null;
     try { res = detectFace(live.cv, live.off, $('#autoRef').value); } catch (err) { console.error(err); }
-    lctx.clearRect(0, 0, lo.width, lo.height);
+    lctx.drawImage(live.off, 0, 0);  // o contorno fica sobre a mesma imagem que foi analisada
+    live.last = res;
     const dot = $('#liveDot'), read = $('#liveRead');
     if (res && res.faceFound) {
       const lw = Math.max(2, w / 260);
@@ -977,29 +1074,48 @@ function liveTick() {
       }
     } else {
       live.hist = []; live.cur = null;
-      read.textContent = res ? 'Referência encontrada. Mostre a face inteira' : 'A procurar a referência';
+      if (res) { const lw = Math.max(2, w / 260); lctx.beginPath(); res.ref.forEach((p, i) => i ? lctx.lineTo(p.x, p.y) : lctx.moveTo(p.x, p.y)); lctx.closePath(); lctx.lineWidth = lw; lctx.strokeStyle = '#f2b705'; lctx.stroke(); }
+      read.textContent = res ? 'Não encontro as arestas. Use Ajustar à mão' : 'A procurar a referência';
       dot.className = 'dot'; $('#liveRec').disabled = true;
     }
   }
   const spent = performance.now() - t0;
   live && (live.timer = setTimeout(liveTick, Math.max(30, 150 - spent)));
 }
-$('#liveRec').addEventListener('click', () => {
-  if (!live || !live.cur) return;
-  const { w, h } = live.cur;
+function commitFace(w, h, method, fromLive) {
   if (navigator.vibrate) navigator.vibrate(60);
-  lastMethod = 'camara-auto';
+  lastMethod = method;
   if (auto.step === 'top') {
     setDim('fC', Math.max(w, h)); setDim('fL', Math.min(w, h));
     toast('C e L gravados. Agora aponte para uma face lateral');
     setFace('side');
+    if (!fromLive) { $('#autoWrap').classList.add('hidden'); auto.img = null; startLive(); }
   } else {
     setDim('fA', h);
-    stopLive();
+    stopLive(); $('#autoWrap').classList.add('hidden'); auto.img = null;
     toast('Medidas preenchidas. Confirme e toque em Guardar registo');
     $('#btnSave').scrollIntoView({ behavior: 'smooth', block: 'center' });
     setFace('top');
   }
+}
+$('#liveRec').addEventListener('click', () => { if (live && live.cur) commitFace(live.cur.w, live.cur.h, 'camara-auto', true); });
+$('#autoRec').addEventListener('click', () => { if (auto.res) commitFace(auto.res.w, auto.res.h, 'camara-ajustada', false); });
+$('#autoBack').addEventListener('click', () => { $('#autoWrap').classList.add('hidden'); auto.img = null; startLive(); });
+$('#liveAdjust').addEventListener('click', () => {
+  if (!live || !live.off.width) return;
+  const snap = document.createElement('canvas'); snap.width = live.off.width; snap.height = live.off.height;
+  snap.getContext('2d').drawImage(live.off, 0, 0);
+  const res = live.last;
+  stopLive();
+  ac.width = snap.width; ac.height = snap.height; auto.img = snap;
+  const cx = ac.width / 2, cy = ac.height / 2, s0 = Math.min(ac.width, ac.height);
+  const box = (bw, bh) => [{ x: cx - bw, y: cy - bh }, { x: cx + bw, y: cy - bh }, { x: cx + bw, y: cy + bh }, { x: cx - bw, y: cy + bh }];
+  auto.ref = res ? res.ref : box(s0 * 0.08, s0 * 0.08);
+  auto.face = res ? res.face : box(s0 * 0.35, s0 * 0.28);
+  $('#autoWrap').classList.remove('hidden');
+  $('#autoMsg').textContent = 'Arraste os cantos azuis para os 4 cantos da face da caixa';
+  drawAuto(); applyAuto();
+  $('#autoWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 $('#autoRef').addEventListener('change', () => { syncMarkUI(); store.set('mc_ref', $('#autoRef').value); if (live) live.hist = []; if (auto.img) runDetect(); });
 try { const sr = store.get('mc_ref', 'm100'); if (REFS[sr]) $('#autoRef').value = sr; } catch {}
@@ -1049,20 +1165,27 @@ function drawAuto() {
   };
   if (auto.face) quad(auto.face, '#2563eb', 'rgba(37,99,235,.12)');
   if (auto.ref) quad(auto.ref, '#f2b705', 'rgba(242,183,5,.18)');
+  // Lupa: mostra o canto ampliado ao lado do dedo, para acertar com precisão
+  if (auto.drag) {
+    const p = auto[auto.drag.key][auto.drag.i], R = Math.round(Math.min(ac.width, ac.height) * 0.16), Z = 3;
+    let lx = p.x - R * 1.6, ly = p.y - R * 1.6;
+    if (lx < R) lx = p.x + R * 1.6; if (ly < R) ly = p.y + R * 1.6;
+    actx.save(); actx.beginPath(); actx.arc(lx, ly, R, 0, 7); actx.clip();
+    actx.drawImage(auto.img, (p.x - R / Z) * auto.img.width / ac.width, (p.y - R / Z) * auto.img.height / ac.height, (2 * R / Z) * auto.img.width / ac.width, (2 * R / Z) * auto.img.height / ac.height, lx - R, ly - R, 2 * R, 2 * R);
+    actx.strokeStyle = '#ffffff'; actx.lineWidth = lw; actx.beginPath(); actx.moveTo(lx - R, ly); actx.lineTo(lx + R, ly); actx.moveTo(lx, ly - R); actx.lineTo(lx, ly + R); actx.stroke();
+    actx.restore();
+    actx.beginPath(); actx.arc(lx, ly, R, 0, 7); actx.lineWidth = lw * 1.5; actx.strokeStyle = auto.drag.key === 'ref' ? '#f2b705' : '#2563eb'; actx.stroke();
+  }
 }
 function applyAuto() {
   if (!auto.ref || !auto.face) return;
   const r = faceSizeMM(orderQuad(auto.ref), orderQuad(auto.face), $('#autoRef').value);
-  if (!r || !isFinite(r.w) || !isFinite(r.h) || r.w <= 0 || r.h <= 0) { $('#autoRes').textContent = 'Cantos inválidos'; return; }
+  if (!r || !isFinite(r.w) || !isFinite(r.h) || r.w <= 0 || r.h <= 0) { auto.res = null; $('#autoRes').textContent = 'Cantos inválidos'; return; }
   const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
-  if (auto.step === 'top') {
-    setDim('fC', Math.max(r.w, r.h)); setDim('fL', Math.min(r.w, r.h));
-    $('#autoRes').textContent = 'Topo: C ' + f(Math.max(r.w, r.h)) + ' × L ' + f(Math.min(r.w, r.h)) + ' ' + cfg.unit;
-  } else {
-    setDim('fA', r.h);
-    $('#autoRes').textContent = 'Lado: ' + f(r.w) + ' × A ' + f(r.h) + ' ' + cfg.unit;
-  }
-  lastMethod = 'foto-auto';
+  auto.res = r;
+  $('#autoRes').textContent = auto.step === 'top'
+    ? 'Topo: C ' + f(Math.max(r.w, r.h)) + ' × L ' + f(Math.min(r.w, r.h)) + ' ' + cfg.unit
+    : 'Lado: A ' + f(r.h) + ' ' + cfg.unit;
 }
 function acPoint(e) { const b = ac.getBoundingClientRect(); return { x: (e.clientX - b.left) * ac.width / b.width, y: (e.clientY - b.top) * ac.height / b.height, k: ac.width / b.width }; }
 ac.addEventListener('pointerdown', e => {
@@ -1077,7 +1200,7 @@ ac.addEventListener('pointermove', e => {
   auto[auto.drag.key][auto.drag.i] = { x: Math.max(0, Math.min(ac.width, p.x)), y: Math.max(0, Math.min(ac.height, p.y)) };
   drawAuto(); applyAuto();
 });
-const endDrag = () => { auto.drag = null; };
+const endDrag = () => { if (auto.drag) { auto.drag = null; drawAuto(); } };
 ac.addEventListener('pointerup', endDrag); ac.addEventListener('pointercancel', endDrag);
 window.__autoTest = { detectFace, faceSizeMM, loadCV, orderQuad };
 
@@ -1169,7 +1292,21 @@ $('#arExit').addEventListener('click', () => { if (xr) xr.session.end(); });
 
 /* ---------- Init ---------- */
 applyUnit(); updateBadge(); updateVol();
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  // Atualizações automáticas: ao abrir ou voltar à app procura uma versão nova e recarrega sozinha
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloading || !hadController) return;
+    reloading = true; toast('Nova versão instalada. A recarregar');
+    setTimeout(() => location.reload(), 900);
+  });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    setInterval(check, 30 * 60 * 1000);
+  }).catch(() => {});
+}
 const keepF = store.get('mc_lastSupplier', '');
 if (cfg.keep === '1' && keepF) $('#fFornecedor').value = keepF;
 $('#fFornecedor').addEventListener('change', () => store.set('mc_lastSupplier', $('#fFornecedor').value.trim()));
