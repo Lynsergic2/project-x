@@ -121,6 +121,24 @@
   .method span { display:block; font-size:13px; line-height:18px; color:var(--tx3); }
   @media (max-width:420px) { .methods { grid-template-columns:1fr; } }
 
+  .method.main { border-color:var(--tx); box-shadow:inset 0 0 0 1px var(--tx); }
+  .steps { margin:0; padding-left:20px; font-size:14px; line-height:20px; color:var(--tx2); }
+  .steps li + li { margin-top:4px; }
+  .steps b { font-weight:500; color:var(--tx); }
+  .seg { display:flex; gap:4px; padding:4px; background:var(--raised); border-radius:10px; }
+  .seg button { flex:1; height:36px; font:inherit; font-size:14px; font-weight:500; color:var(--tx2); background:none; border:0; border-radius:6px; cursor:pointer; transition:background-color .15s var(--ease), color .15s var(--ease); }
+  .seg button.on { background:var(--card); color:var(--tx); box-shadow:0 1px 2px rgba(0,0,0,.06), 0 0 0 1px var(--line); }
+  .live { position:relative; border-radius:8px; overflow:hidden; background:#000; }
+  .live video { border-radius:0; }
+  .live canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .live-read { position:absolute; left:8px; right:8px; bottom:8px; display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:8px; background:rgba(15,15,16,.78); color:#ededed; font-family:var(--mono); font-size:18px; line-height:24px; font-variant-numeric:tabular-nums; }
+  .live-read .dot { width:8px; height:8px; border-radius:50%; background:#85858b; flex:0 0 8px; transition:background-color .15s var(--ease); }
+  .live-read .dot.ok { background:#4cc38a; } .live-read .dot.wait { background:#f2b705; }
+  #autoCanvas { width:100%; border-radius:8px; touch-action:none; background:#222; display:block; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:8px; font-size:13px; color:var(--tx2); }
+  .legend .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .sw.ref { background:#f2b705; } .sw.face { background:#2563eb; }
+  .auto-res { margin-top:8px; font-family:var(--mono); font-size:14px; color:var(--tx); font-variant-numeric:tabular-nums; }
   video { width:100%; border-radius:8px; background:#000; display:block; }
   #photoCanvas { width:100%; border-radius:8px; touch-action:none; background:#222; display:block; }
   .sub { margin-top:16px; padding-top:16px; border-top:1px solid var(--line); }
@@ -194,8 +212,48 @@
   <div class="card">
     <div class="card-h"><h2>Medidas</h2><span class="meta">C × L × A em <span class="uLbl">cm</span></span></div>
     <div class="methods">
+      <button class="method main" id="btnAuto"><i data-i="camera"></i><div><b>Câmara automática</b><span>Aponte e veja as medidas em direto. iPhone e Android</span></div></button>
       <button class="method" id="btnAR"><i data-i="box"></i><div><b>Medir em AR</b><span id="arSupport">A verificar o dispositivo</span></div></button>
-      <button class="method" id="btnPhoto"><i data-i="camera"></i><div><b>Medir por foto</b><span>Com cartão ou folha A4 como referência</span></div></button>
+    </div>
+    <button class="btn quiet sm" id="btnPhoto" style="margin-top:8px">Marcar pontos à mão numa foto</button>
+
+    <div id="autoPanel" class="hidden sub">
+      <ol class="steps">
+        <li>Pouse uma <b>folha A4</b> em cima da caixa e aponte para o topo, com a face inteira à vista. Grave o C e o L</li>
+        <li>Encoste a folha a uma face lateral e aponte para essa face. Grave o A</li>
+      </ol>
+      <div style="margin-top:12px"><label for="autoRef">Referência</label>
+        <select id="autoRef">
+          <option value="a4">Folha A4, 210 × 297 mm</option>
+          <option value="card">Cartão bancário, 54 × 85,6 mm</option>
+        </select>
+        <p class="hint" style="margin-top:4px">Em caixas mais pequenas do que uma folha A4, use um cartão bancário</p></div>
+      <div class="seg" style="margin-top:12px">
+        <button class="on" data-face="top">1. Topo, C × L</button>
+        <button data-face="side">2. Lado, A</button>
+      </div>
+      <div id="liveBox" class="hidden" style="margin-top:12px">
+        <div class="live">
+          <video id="liveVideo" playsinline muted></video>
+          <canvas id="liveOverlay"></canvas>
+          <div class="live-read"><span class="dot" id="liveDot"></span><span id="liveRead">A procurar a folha</span></div>
+        </div>
+        <div class="btns" style="margin-top:8px">
+          <button class="btn quiet" id="liveStop" style="flex:0 0 auto">Fechar</button>
+          <button class="btn accent" id="liveRec" disabled><i data-i="save"></i><span id="liveRecTx">Gravar C × L</span></button>
+        </div>
+      </div>
+      <div class="btns" style="margin-top:12px" id="liveStartRow">
+        <button class="btn dark" id="liveStart"><i data-i="camera"></i>Abrir câmara</button>
+      </div>
+      <input type="file" id="autoInput" accept="image/*" capture="environment" class="hidden">
+      <button class="btn quiet sm" id="autoPhoto" style="margin-top:4px">Usar uma foto em vez da câmara</button>
+      <p class="hint" id="autoMsg"></p>
+      <div id="autoWrap" class="hidden" style="margin-top:12px">
+        <canvas id="autoCanvas"></canvas>
+        <div class="legend"><span><i class="sw ref"></i>Referência</span><span><i class="sw face"></i>Face da caixa</span><span class="hint" style="margin:0">Arraste os cantos para acertar</span></div>
+        <div class="auto-res" id="autoRes"></div>
+      </div>
     </div>
 
     <div id="photoPanel" class="hidden sub">
@@ -642,6 +700,301 @@ function computePhoto() {
   const map = { c: 'fC', l: 'fL', a: 'fA' };
   for (const k of ['c','l','a']) if (pts[k].length === 2) { setDim(map[k], dist2d(pts[k][0], pts[k][1]) * mmPerPx); lastMethod = 'foto'; }
 }
+
+/* ---------- Foto automática: deteção da referência e da face (OpenCV) ---------- */
+const CV_URL = 'https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js';
+let cvPromise = null; // o módulo do OpenCV é 'thenable', por isso é devolvido dentro de { cv }
+function loadCV() {
+  if (cvPromise) return cvPromise;
+  cvPromise = new Promise((resolve, reject) => {
+    const ready = () => { const c = window.cv; return c && c.Mat && c.imread ? c : null; };
+    if (ready()) return resolve({ cv: ready() });
+    const sc = document.createElement('script'); sc.src = CV_URL; sc.async = true;
+    sc.onerror = () => reject(new Error('Não foi possível carregar o detetor (sem internet?)'));
+    sc.onload = async () => {
+      try { if (window.cv instanceof Promise) window.cv = await window.cv; } catch (e) { return reject(e); }
+      const t0 = Date.now();
+      const iv = setInterval(() => { const c = ready(); if (c) { clearInterval(iv); resolve({ cv: c }); } else if (Date.now() - t0 > 60000) { clearInterval(iv); reject(new Error('O detetor demorou demasiado a iniciar')); } }, 100);
+    };
+    document.head.appendChild(sc);
+  });
+  cvPromise.catch(() => { cvPromise = null; });
+  return cvPromise;
+}
+const REFS = { a4: [210, 297], card: [53.98, 85.6] };
+function orderQuad(pts) {
+  const cx = pts.reduce((a, p) => a + p.x, 0) / 4, cy = pts.reduce((a, p) => a + p.y, 0) / 4;
+  const o = pts.slice().sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+  let k = 0; o.forEach((p, i) => { if (p.x + p.y < o[k].x + o[k].y) k = i; });
+  return o.slice(k).concat(o.slice(0, k));
+}
+const quadArea = q => Math.abs(q.reduce((a, p, i) => { const n = q[(i + 1) % 4]; return a + p.x * n.y - n.x * p.y; }, 0)) / 2;
+function inQuad(q, pt) { let sgn = 0; for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4]; const c = (b.x - a.x) * (pt.y - a.y) - (b.y - a.y) * (pt.x - a.x); if (c !== 0) { if (sgn && Math.sign(c) !== sgn) return false; sgn = Math.sign(c); } } return true; }
+function sidesRatio(q) { const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y); const s1 = (d(q[0], q[1]) + d(q[2], q[3])) / 2, s2 = (d(q[1], q[2]) + d(q[3], q[0])) / 2; return Math.max(s1, s2) / Math.min(s1, s2); }
+function findQuads(cv, bin, minArea, maxArea) {
+  const contours = new cv.MatVector(), hier = new cv.Mat(), out = [];
+  cv.findContours(bin, contours, hier, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+  for (let i = 0; i < contours.size(); i++) {
+    const c = contours.get(i);
+    const a = cv.contourArea(c);
+    if (a >= minArea && a <= maxArea) {
+      const hull = new cv.Mat(); cv.convexHull(c, hull, false, true);
+      const peri = cv.arcLength(hull, true);
+      for (const eps of [0.02, 0.035, 0.05]) {
+        const ap = new cv.Mat(); cv.approxPolyDP(hull, ap, eps * peri, true);
+        if (ap.rows === 4) {
+          const q = []; for (let j = 0; j < 4; j++) q.push({ x: ap.data32S[j * 2], y: ap.data32S[j * 2 + 1] });
+          const oq = orderQuad(q); ap.delete(); out.push({ q: oq, area: quadArea(oq), fill: a / Math.max(1, quadArea(oq)) }); break;
+        }
+        ap.delete();
+      }
+      hull.delete();
+    }
+    c.delete();
+  }
+  contours.delete(); hier.delete();
+  return out;
+}
+function detectFace(cv, srcCanvas, refKey) {
+  const MAXW = 900;
+  const sc = Math.min(1, MAXW / Math.max(srcCanvas.width, srcCanvas.height));
+  const src = cv.imread(srcCanvas), img = new cv.Mat();
+  cv.resize(src, img, new cv.Size(Math.round(src.cols * sc), Math.round(src.rows * sc)), 0, 0, cv.INTER_AREA); src.delete();
+  const total = img.cols * img.rows;
+  const [rs, rl] = REFS[refKey], want = rl / rs;
+  // 1) Referência: zona clara e pouco saturada, com proporção próxima da folha/cartão
+  const hsv = new cv.Mat(); const rgb = new cv.Mat(); cv.cvtColor(img, rgb, cv.COLOR_RGBA2RGB); cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV); rgb.delete();
+  const gray = new cv.Mat(); cv.cvtColor(img, gray, cv.COLOR_RGBA2GRAY);
+  const mean = cv.mean(gray)[0];
+  const lo = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [0, 0, Math.min(200, Math.max(140, mean + 35)), 0]);
+  const hi = new cv.Mat(hsv.rows, hsv.cols, hsv.type(), [180, 70, 255, 255]);
+  const white = new cv.Mat(); cv.inRange(hsv, lo, hi, white); lo.delete(); hi.delete(); hsv.delete();
+  const k5 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
+  cv.morphologyEx(white, white, cv.MORPH_OPEN, k5); cv.morphologyEx(white, white, cv.MORPH_CLOSE, k5);
+  let refs = findQuads(cv, white, total * 0.004, total * 0.8).filter(c => c.fill > 0.8 && Math.abs(sidesRatio(c.q) - want) / want < 0.35);
+  white.delete();
+  // 2) Contornos (Canny) para a face e como alternativa para a referência
+  const blur = new cv.Mat(); cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
+  const v = cv.mean(blur)[0], edges = new cv.Mat();
+  cv.Canny(blur, edges, Math.max(10, 0.5 * v), Math.min(255, 1.2 * v));
+  const k3 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
+  cv.dilate(edges, edges, k3); cv.dilate(edges, edges, k3);
+  const quads = findQuads(cv, edges, total * 0.004, total * 0.97);
+  edges.delete(); blur.delete(); gray.delete(); k3.delete(); k5.delete(); img.delete();
+  if (!refs.length) refs = quads.filter(c => c.fill > 0.85 && Math.abs(sidesRatio(c.q) - want) / want < 0.25);
+  if (!refs.length) return null;
+  refs.sort((a, b) => b.area - a.area);
+  const ref = refs[0];
+  const rc = { x: ref.q.reduce((a, p) => a + p.x, 0) / 4, y: ref.q.reduce((a, p) => a + p.y, 0) / 4 };
+  const faces = quads.filter(c => c.area > ref.area * 1.15 && c.area < total * 0.97 && inQuad(c.q, rc)).sort((a, b) => a.area - b.area);
+  let face = faces.length ? faces[0].q : null;
+  // O contorno dilatado tem um anel interior e outro exterior: a média dos dois fica sobre a aresta real
+  if (faces.length > 1 && faces[1].area < faces[0].area * 1.12) face = faces[0].q.map((p, i) => ({ x: (p.x + faces[1].q[i].x) / 2, y: (p.y + faces[1].q[i].y) / 2 }));
+  const up = q => q.map(p => ({ x: p.x / sc, y: p.y / sc }));
+  if (!face) { face = ref.q.map(p => ({ x: rc.x + (p.x - rc.x) * 1.6, y: rc.y + (p.y - rc.y) * 1.6 })); }
+  return { ref: up(ref.q), face: up(face), faceFound: faces.length > 0 };
+}
+/* Homografia de 4 pontos (resolução direta 8x8) */
+function homography(src, dst) {
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const { x, y } = src[i], u = dst[i].x, w = dst[i].y;
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+    A.push([0, 0, 0, x, y, 1, -w * x, -w * y]); b.push(w);
+  }
+  for (let c = 0; c < 8; c++) {
+    let m = c; for (let r2 = c + 1; r2 < 8; r2++) if (Math.abs(A[r2][c]) > Math.abs(A[m][c])) m = r2;
+    [A[c], A[m]] = [A[m], A[c]]; [b[c], b[m]] = [b[m], b[c]];
+    if (Math.abs(A[c][c]) < 1e-12) return null;
+    for (let r2 = 0; r2 < 8; r2++) if (r2 !== c) { const f = A[r2][c] / A[c][c]; for (let k = c; k < 8; k++) A[r2][k] -= f * A[c][k]; b[r2] -= f * b[c]; }
+  }
+  const h = b.map((v2, i) => v2 / A[i][i]); h.push(1); return h;
+}
+const applyH = (h, p) => { const d = h[6] * p.x + h[7] * p.y + h[8]; return { x: (h[0] * p.x + h[1] * p.y + h[2]) / d, y: (h[3] * p.x + h[4] * p.y + h[5]) / d }; };
+function faceSizeMM(ref, face, refKey) {
+  const [rs, rl] = REFS[refKey];
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const horiz = (d(ref[0], ref[1]) + d(ref[2], ref[3])) >= (d(ref[1], ref[2]) + d(ref[3], ref[0]));
+  const W = horiz ? rl : rs, H = horiz ? rs : rl;
+  const h = homography(ref, [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]);
+  if (!h) return null;
+  const q = face.map(p => applyH(h, p));
+  return { w: (d(q[0], q[1]) + d(q[2], q[3])) / 2, h: (d(q[1], q[2]) + d(q[3], q[0])) / 2 };
+}
+const ac = $('#autoCanvas'), actx = ac.getContext('2d');
+let auto = { step: 'top', img: null, ref: null, face: null, drag: null };
+$('#btnAuto').addEventListener('click', () => {
+  $('#autoPanel').classList.toggle('hidden');
+  if (!$('#autoPanel').classList.contains('hidden')) loadCV().catch(() => {});
+});
+$$('.seg [data-face]').forEach(b => b.addEventListener('click', () => setFace(b.dataset.face)));
+function setFace(f) {
+  auto.step = f; $$('.seg [data-face]').forEach(x => x.classList.toggle('on', x.dataset.face === f));
+  $('#liveRecTx').textContent = f === 'top' ? 'Gravar C × L' : 'Gravar A';
+  if (live) live.hist = [];
+}
+$('#autoPhoto').addEventListener('click', () => { stopLive(); $('#autoInput').click(); });
+
+/* Câmara ao vivo: deteta a cada fotograma e mostra as medidas em direto */
+let live = null;
+const lv = $('#liveVideo'), lo = $('#liveOverlay'), lctx = lo.getContext('2d');
+$('#liveStart').addEventListener('click', startLive);
+$('#liveStop').addEventListener('click', stopLive);
+async function startLive() {
+  const msg = $('#autoMsg');
+  $('#autoWrap').classList.add('hidden');
+  msg.textContent = 'A preparar o detetor. Na primeira vez pode demorar alguns segundos';
+  let cv;
+  try { cv = (await loadCV()).cv; } catch (err) { msg.textContent = err.message; return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); }
+  catch (err) { msg.textContent = 'Sem acesso à câmara (' + (err.name || err) + '). Confirme a permissão e que a app está em HTTPS'; return; }
+  lv.srcObject = stream; await lv.play().catch(() => {});
+  live = { cv, stream, hist: [], cur: null, timer: null, off: document.createElement('canvas') };
+  $('#liveBox').classList.remove('hidden'); $('#liveStartRow').classList.add('hidden');
+  msg.textContent = 'Mantenha a folha e a face inteira dentro da imagem';
+  liveTick();
+}
+function stopLive() {
+  if (!live) return;
+  clearTimeout(live.timer); live.stream.getTracks().forEach(t => t.stop()); live = null;
+  lv.srcObject = null;
+  $('#liveBox').classList.add('hidden'); $('#liveStartRow').classList.remove('hidden');
+}
+const median = a => { const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+function liveTick() {
+  if (!live) return;
+  const t0 = performance.now();
+  if (lv.readyState >= 2 && lv.videoWidth) {
+    const k = Math.min(1, 640 / Math.max(lv.videoWidth, lv.videoHeight));
+    const w = Math.round(lv.videoWidth * k), h = Math.round(lv.videoHeight * k);
+    if (live.off.width !== w) { live.off.width = w; live.off.height = h; lo.width = w; lo.height = h; }
+    live.off.getContext('2d').drawImage(lv, 0, 0, w, h);
+    let res = null;
+    try { res = detectFace(live.cv, live.off, $('#autoRef').value); } catch (err) { console.error(err); }
+    lctx.clearRect(0, 0, lo.width, lo.height);
+    const dot = $('#liveDot'), read = $('#liveRead');
+    if (res && res.faceFound) {
+      const lw = Math.max(2, w / 260);
+      const quad = (q, col, fill) => { lctx.beginPath(); q.forEach((p, i) => i ? lctx.lineTo(p.x, p.y) : lctx.moveTo(p.x, p.y)); lctx.closePath(); lctx.fillStyle = fill; lctx.fill(); lctx.lineWidth = lw; lctx.strokeStyle = col; lctx.stroke(); };
+      quad(res.face, '#2563eb', 'rgba(37,99,235,.14)'); quad(res.ref, '#f2b705', 'rgba(242,183,5,.22)');
+      const m = faceSizeMM(orderQuad(res.ref), orderQuad(res.face), $('#autoRef').value);
+      if (m && isFinite(m.w) && isFinite(m.h) && m.w > 0 && m.h > 0) {
+        live.hist.push(m); if (live.hist.length > 7) live.hist.shift();
+        const W = median(live.hist.map(x => x.w)), H = median(live.hist.map(x => x.h));
+        const spread = Math.max(...live.hist.map(x => Math.abs(x.w - W) / W), ...live.hist.map(x => Math.abs(x.h - H) / H));
+        const stable = live.hist.length >= 4 && spread < 0.03;
+        live.cur = { w: W, h: H, stable };
+        const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
+        read.textContent = auto.step === 'top'
+          ? f(Math.max(W, H)) + ' × ' + f(Math.min(W, H)) + ' ' + cfg.unit
+          : 'A ' + f(H) + ' ' + cfg.unit;
+        dot.className = 'dot ' + (stable ? 'ok' : 'wait');
+        $('#liveRec').disabled = false;
+      }
+    } else {
+      live.hist = []; live.cur = null;
+      read.textContent = res ? 'Folha encontrada. Mostre a face inteira da caixa' : 'A procurar a folha';
+      dot.className = 'dot'; $('#liveRec').disabled = true;
+    }
+  }
+  const spent = performance.now() - t0;
+  live && (live.timer = setTimeout(liveTick, Math.max(30, 150 - spent)));
+}
+$('#liveRec').addEventListener('click', () => {
+  if (!live || !live.cur) return;
+  const { w, h } = live.cur;
+  if (navigator.vibrate) navigator.vibrate(60);
+  lastMethod = 'camara-auto';
+  if (auto.step === 'top') {
+    setDim('fC', Math.max(w, h)); setDim('fL', Math.min(w, h));
+    toast('C e L gravados. Agora aponte para uma face lateral');
+    setFace('side');
+  } else {
+    setDim('fA', h);
+    stopLive();
+    toast('Medidas preenchidas. Confirme e toque em Guardar registo');
+    $('#btnSave').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setFace('top');
+  }
+});
+$('#autoRef').addEventListener('change', () => { if (auto.img) runDetect(); });
+$('#autoInput').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  const im = new Image();
+  im.onload = () => {
+    const k = Math.min(1, 1600 / Math.max(im.width, im.height));
+    ac.width = Math.round(im.width * k); ac.height = Math.round(im.height * k);
+    auto.img = im; $('#autoWrap').classList.remove('hidden');
+    actx.drawImage(im, 0, 0, ac.width, ac.height);
+    runDetect();
+  };
+  im.src = URL.createObjectURL(f);
+});
+async function runDetect() {
+  const msg = $('#autoMsg');
+  msg.textContent = 'A preparar o detetor. Na primeira vez pode demorar alguns segundos';
+  let cv;
+  try { cv = (await loadCV()).cv; } catch (err) { msg.textContent = err.message + '. Use "Marcar pontos à mão"'; return; }
+  msg.textContent = 'A procurar a referência e a caixa';
+  await new Promise(r => setTimeout(r, 30));
+  const off = document.createElement('canvas'); off.width = ac.width; off.height = ac.height;
+  off.getContext('2d').drawImage(auto.img, 0, 0, off.width, off.height);
+  let res = null;
+  try { res = detectFace(cv, off, $('#autoRef').value); } catch (err) { console.error(err); }
+  if (!res) {
+    const cx = ac.width / 2, cy = ac.height / 2, s = Math.min(ac.width, ac.height);
+    const box = (w, h) => [{ x: cx - w, y: cy - h }, { x: cx + w, y: cy - h }, { x: cx + w, y: cy + h }, { x: cx - w, y: cy + h }];
+    auto.ref = box(s * 0.12, s * 0.17); auto.face = box(s * 0.35, s * 0.3);
+    msg.textContent = 'Não encontrei a referência. Arraste os cantos amarelos para a folha e os azuis para a face da caixa';
+  } else {
+    auto.ref = res.ref; auto.face = res.face;
+    msg.textContent = res.faceFound ? 'Caixa detetada. Confirme os cantos e ajuste se for preciso' : 'Encontrei a referência, mas não a caixa inteira. Arraste os cantos azuis para os cantos da face';
+  }
+  drawAuto(); applyAuto();
+}
+function drawAuto() {
+  if (!auto.img) return;
+  actx.drawImage(auto.img, 0, 0, ac.width, ac.height);
+  const lw = Math.max(2, ac.width / 400), rad = Math.max(8, ac.width / 70);
+  const quad = (q, col, fill) => {
+    actx.beginPath(); q.forEach((p, i) => i ? actx.lineTo(p.x, p.y) : actx.moveTo(p.x, p.y)); actx.closePath();
+    actx.fillStyle = fill; actx.fill(); actx.lineWidth = lw; actx.strokeStyle = col; actx.stroke();
+    q.forEach(p => { actx.beginPath(); actx.arc(p.x, p.y, rad, 0, 7); actx.fillStyle = 'rgba(255,255,255,.85)'; actx.fill(); actx.lineWidth = lw; actx.strokeStyle = col; actx.stroke(); });
+  };
+  if (auto.face) quad(auto.face, '#2563eb', 'rgba(37,99,235,.12)');
+  if (auto.ref) quad(auto.ref, '#f2b705', 'rgba(242,183,5,.18)');
+}
+function applyAuto() {
+  if (!auto.ref || !auto.face) return;
+  const r = faceSizeMM(orderQuad(auto.ref), orderQuad(auto.face), $('#autoRef').value);
+  if (!r || !isFinite(r.w) || !isFinite(r.h) || r.w <= 0 || r.h <= 0) { $('#autoRes').textContent = 'Cantos inválidos'; return; }
+  const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
+  if (auto.step === 'top') {
+    setDim('fC', Math.max(r.w, r.h)); setDim('fL', Math.min(r.w, r.h));
+    $('#autoRes').textContent = 'Topo: C ' + f(Math.max(r.w, r.h)) + ' × L ' + f(Math.min(r.w, r.h)) + ' ' + cfg.unit;
+  } else {
+    setDim('fA', r.h);
+    $('#autoRes').textContent = 'Lado: ' + f(r.w) + ' × A ' + f(r.h) + ' ' + cfg.unit;
+  }
+  lastMethod = 'foto-auto';
+}
+function acPoint(e) { const b = ac.getBoundingClientRect(); return { x: (e.clientX - b.left) * ac.width / b.width, y: (e.clientY - b.top) * ac.height / b.height, k: ac.width / b.width }; }
+ac.addEventListener('pointerdown', e => {
+  if (!auto.ref) return;
+  const p = acPoint(e); let best = null, bd = 28 * p.k;
+  for (const key of ['ref', 'face']) auto[key].forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = { key, i }; } });
+  if (best) { auto.drag = best; ac.setPointerCapture(e.pointerId); e.preventDefault(); }
+});
+ac.addEventListener('pointermove', e => {
+  if (!auto.drag) return;
+  const p = acPoint(e);
+  auto[auto.drag.key][auto.drag.i] = { x: Math.max(0, Math.min(ac.width, p.x)), y: Math.max(0, Math.min(ac.height, p.y)) };
+  drawAuto(); applyAuto();
+});
+const endDrag = () => { auto.drag = null; };
+ac.addEventListener('pointerup', endDrag); ac.addEventListener('pointercancel', endDrag);
+window.__autoTest = { detectFace, faceSizeMM, loadCV, orderQuad };
 
 /* ---------- Medição AR (WebXR hit-test) ---------- */
 const AR_STEPS = [
