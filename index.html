@@ -134,16 +134,16 @@
   .seg { display:flex; gap:4px; padding:4px; background:var(--raised); border-radius:10px; }
   .seg button { flex:1; height:36px; font:inherit; font-size:14px; font-weight:500; color:var(--tx2); background:none; border:0; border-radius:6px; cursor:pointer; transition:background-color .15s var(--ease), color .15s var(--ease); }
   .seg button.on { background:var(--card); color:var(--tx); box-shadow:0 1px 2px rgba(0,0,0,.06), 0 0 0 1px var(--line); }
-  .live { position:relative; border-radius:8px; overflow:hidden; background:#000; }
+  .live { position:relative; border-radius:8px 8px 0 0; overflow:hidden; background:#000; }
   .live video { border-radius:0; }
   .live canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; background:#000; }
-  .live-read { position:absolute; left:8px; right:8px; bottom:8px; display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:8px; background:rgba(15,15,16,.78); color:#ededed; font-family:var(--mono); font-size:18px; line-height:24px; font-variant-numeric:tabular-nums; }
+  .live-read { position:relative; display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:0; background:#171717; color:#ededed; font-family:var(--mono); font-size:18px; line-height:24px; font-variant-numeric:tabular-nums; }
   .live-read .dot { width:8px; height:8px; border-radius:50%; background:#85858b; flex:0 0 8px; transition:background-color .15s var(--ease); }
   .live-read .dot.ok { background:#4cc38a; } .live-read .dot.wait { background:#f2b705; }
   #autoCanvas { width:100%; border-radius:8px; touch-action:none; background:#222; display:block; }
   .legend { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:8px; font-size:13px; color:var(--tx2); }
   .legend .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
-  .sw.ref { background:#f2b705; } .sw.face { background:#2563eb; }
+  .sw.ref { background:#f2b705; } .sw.face { background:#2563eb; } .sw.front { background:#16a34a; }
   .auto-res { margin-top:8px; font-family:var(--mono); font-size:14px; color:var(--tx); font-variant-numeric:tabular-nums; }
   video { width:100%; border-radius:8px; background:#000; display:block; }
   #photoCanvas { width:100%; border-radius:8px; touch-action:none; background:#222; display:block; }
@@ -234,8 +234,8 @@
 
     <div id="autoPanel" class="hidden sub">
       <ol class="steps">
-        <li>Cole o <b>autocolante</b> no topo da caixa e aponte para o topo, com a face inteira à vista. Grave o C e o L</li>
-        <li>Passe o autocolante para uma face lateral e aponte para essa face. Grave o A</li>
+        <li>Cole o <b>autocolante</b> no topo da caixa. Aponte de cima, com o topo inteiro à vista, e grave o C × L</li>
+        <li>Deixe o autocolante no topo. Recue um pouco e incline o telemóvel, cerca de 45°, até ver <b>o topo e a frente</b> da caixa, incluindo a aresta de baixo. Grave o A</li>
         <li>Com comprimento fixo, cole o autocolante na ponta (a secção) e grave L × A de uma vez</li>
       </ol>
       <div style="margin-top:12px"><label for="autoRef">Referência</label>
@@ -252,14 +252,14 @@
         <p class="hint" style="margin-top:4px">Use o de 10 cm em caixas grandes e o de 5 cm em caixas pequenas</p></div>
       <div class="seg" style="margin-top:12px">
         <button class="on" data-face="top" id="faceTopBtn">1. Topo, C × L</button>
-        <button data-face="side" id="faceSideBtn">2. Lado, A</button>
+        <button data-face="side" id="faceSideBtn">2. Altura, A</button>
       </div>
       <div id="liveBox" class="hidden" style="margin-top:12px">
         <div class="live">
           <video id="liveVideo" playsinline muted></video>
           <canvas id="liveOverlay"></canvas>
-          <div class="live-read"><span class="dot" id="liveDot"></span><span id="liveRead">A procurar a referência</span></div>
         </div>
+        <div class="live-read" style="border-radius:0 0 8px 8px"><span class="dot" id="liveDot"></span><span id="liveRead">A procurar a referência</span></div>
         <div class="btns" style="margin-top:8px">
           <button class="btn quiet" id="liveStop" style="flex:0 0 auto">Fechar</button>
           <button class="btn" id="liveAdjust" style="flex:0 0 auto"><i data-i="pencil"></i>Ajustar à mão</button>
@@ -274,7 +274,7 @@
       <p class="hint" id="autoMsg"></p>
       <div id="autoWrap" class="hidden" style="margin-top:12px">
         <canvas id="autoCanvas"></canvas>
-        <div class="legend"><span><i class="sw ref"></i>Referência</span><span><i class="sw face"></i>Face da caixa</span><span class="hint" style="margin:0">Arraste os cantos para acertar</span></div>
+        <div class="legend"><span><i class="sw ref"></i>Referência</span><span><i class="sw face"></i>Face da caixa</span><span id="lgFront" class="hidden"><i class="sw front"></i>Frente, até à mesa</span><span class="hint" style="margin:0">Arraste os cantos para acertar</span></div>
         <div class="auto-res" id="autoRes"></div>
         <div class="btns" style="margin-top:8px">
           <button class="btn quiet" id="autoBack" style="flex:0 0 auto"><i data-i="camera"></i>Voltar à câmara</button>
@@ -830,7 +830,7 @@ function findQuads(cv, bin, minArea, maxArea) {
   contours.delete(); hier.delete();
   return out;
 }
-function detectFace(cv, srcCanvas, refKey) {
+function detectFace(cv, srcCanvas, refKey, opts) {
   const MAXW = 900;
   const sc = Math.min(1, MAXW / Math.max(srcCanvas.width, srcCanvas.height));
   const src = cv.imread(srcCanvas), img = new cv.Mat();
@@ -850,11 +850,11 @@ function detectFace(cv, srcCanvas, refKey) {
   if (isMark(refKey)) {
     const dark = new cv.Mat();
     cv.threshold(gray, dark, Math.max(60, Math.min(110, mean * 0.6)), 255, cv.THRESH_BINARY_INV);
-    refs = findQuads(cv, dark, total * 0.0006, total * 0.5).filter(c => c.fill > 0.8 && sidesRatio(c.q) < 1.6 && markPattern(gray, c.q));
+    refs = findQuads(cv, dark, total * 0.0006, total * 0.5).filter(c => c.fill > 0.8 && sidesRatio(c.q) < 2.8 && markPattern(gray, c.q));
     if (!refs.length) {
       const ad = new cv.Mat(); const bs = (Math.round(Math.max(img.cols, img.rows) / 10) | 1);
       cv.adaptiveThreshold(gray, ad, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY_INV, Math.max(31, bs), 20);
-      refs = findQuads(cv, ad, total * 0.0006, total * 0.5).filter(c => c.fill > 0.8 && sidesRatio(c.q) < 1.6 && markPattern(gray, c.q));
+      refs = findQuads(cv, ad, total * 0.0006, total * 0.5).filter(c => c.fill > 0.8 && sidesRatio(c.q) < 2.8 && markPattern(gray, c.q));
       ad.delete();
     }
     dark.delete();
@@ -868,7 +868,7 @@ function detectFace(cv, srcCanvas, refKey) {
         const d2 = new cv.Mat(); cv.threshold(gray, d2, (pat.black + pat.white) / 2, 255, cv.THRESH_BINARY_INV);
         const again = findQuads(cv, d2, r0.area * 0.8, r0.area * 1.4).filter(c => {
           const cc = { x: c.q.reduce((a, p) => a + p.x, 0) / 4, y: c.q.reduce((a, p) => a + p.y, 0) / 4 };
-          return Math.hypot(cc.x - c0.x, cc.y - c0.y) < Math.sqrt(r0.area) * 0.15 && c.fill > 0.8 && sidesRatio(c.q) < 1.6;
+          return Math.hypot(cc.x - c0.x, cc.y - c0.y) < Math.sqrt(r0.area) * 0.15 && c.fill > 0.8 && sidesRatio(c.q) < 2.8;
         }).sort((a, b) => Math.abs(a.area - r0.area) - Math.abs(b.area - r0.area));
         if (again.length) refs = [again[0]];
         d2.delete();
@@ -886,7 +886,7 @@ function detectFace(cv, srcCanvas, refKey) {
   cv.dilate(edges, edges, k3); cv.dilate(edges, edges, k3);
   const quads = findQuads(cv, edges, total * 0.004, total * 0.97);
   // Arestas finas com limiares baixos: a aresta entre uma caixa branca e uma mesa clara é fraca
-  const thin = new cv.Mat(); cv.Canny(blur, thin, 20, 60);
+  const thin = new cv.Mat(); cv.Canny(blur, thin, 10, 30);
   const support = new cv.Mat(); cv.dilate(thin, support, k3); cv.dilate(support, support, k3);
   blur.delete(); k3.delete(); k5.delete(); img.delete();
   if (!refs.length && !isMark(refKey)) refs = quads.filter(c => c.fill > 0.85 && Math.abs(sidesRatio(c.q) - want) / want < 0.25);
@@ -913,16 +913,83 @@ function detectFace(cv, srcCanvas, refKey) {
   // Uma fronteira de cor no meio da caixa é cruzada pelas arestas da caixa, por isso perde pontos.
   const scored = cands.map(q => { const sp = edgeSupport(support, q); return { q, mean: sp.mean, min: sp.min, ext: sp.ext, score: sp.mean - 0.9 * sp.ext, area: quadArea(q) }; })
     .filter(c => c.min >= 0.4);
+  // No passo da altura já se conhecem C e L: o topo tem de bater certo com eles (evita apanhar topo + frente juntos)
+  if (opts && opts.expect) {
+    const ex = [opts.expect.a, opts.expect.b].sort((a, b) => b - a), rq = orderQuad(ref.q);
+    for (let k = scored.length - 1; k >= 0; k--) {
+      const mm = faceSizeMM(rq, orderQuad(scored[k].q), refKey);
+      const got = mm ? [mm.w, mm.h].sort((a, b) => b - a) : null;
+      const err = got ? Math.max(Math.abs(got[0] - ex[0]) / ex[0], Math.abs(got[1] - ex[1]) / ex[1]) : 1;
+      if (err > 0.15) scored.splice(k, 1); else scored[k].score -= err;
+    }
+  }
   const top = scored.reduce((m, c) => Math.max(m, c.score), -1);
   // Entre os quase empatados fica o mais pequeno (o topo da caixa e não a mesa onde está pousada)
   const near = scored.filter(c => c.score >= top - 0.08).sort((a, b) => a.area - b.area);
   let best = near[0] || null;
   if (best) best.good = best.score >= 0.45 && best.mean >= 0.65;
+  let height = null;
+  if (opts && opts.height && best && best.good) { try { height = estimateHeight(support, best.q, ref.q, refKey); } catch (e) { console.error(e); } }
   thin.delete(); support.delete(); edges.delete();
   const up = q => q.map(p => ({ x: p.x / sc, y: p.y / sc }));
   let face = best ? best.q : null;
   if (!face) { const f = isMark(refKey) ? 3 : 1.6; face = ref.q.map(p => ({ x: rc.x + (p.x - rc.x) * f, y: rc.y + (p.y - rc.y) * f })); }
-  return { ref: up(ref.q), face: up(face), faceFound: !!(best && best.good), score: best ? best.mean : 0 };
+  if (height) height.bottom = up(height.bottom);
+  return { ref: up(ref.q), face: up(face), faceFound: !!(best && best.good), score: best ? best.mean : 0, height };
+}
+/* ---------- Altura com o autocolante no topo ----------
+   O topo da caixa é um plano com medidas conhecidas (graças ao autocolante). Daí sai a posição da câmara
+   em relação à caixa (homografia → rotação e translação, com a focal estimada pela própria homografia).
+   A aresta de baixo da face da frente está à distância A, na direção vertical do topo: procura-se o A cuja
+   projeção assenta numa aresta da imagem, com as arestas verticais contínuas até lá. */
+const fSamples = [];
+function poseFromTop(faceQ, refQ, refKey, W, H) {
+  const fq = orderQuad(faceQ), rq = orderQuad(refQ);
+  const m = faceSizeMM(rq, fq, refKey); if (!m || !(m.w > 0) || !(m.h > 0)) return null;
+  const cx = W / 2, cy = H / 2;
+  const M = [{ x: 0, y: 0 }, { x: m.w, y: 0 }, { x: m.w, y: m.h }, { x: 0, y: m.h }];
+  const h = homography(M, fq.map(p => ({ x: p.x - cx, y: p.y - cy }))); if (!h) return null;
+  const [h11, h12, h13, h21, h22, h23, h31, h32, h33] = h;
+  // Focal: a de um telemóvel típico (~26 mm equivalentes), afinada com as estimativas da própria homografia
+  // ao longo dos fotogramas (a mediana elimina as estimativas ruidosas das vistas quase de frente)
+  const fDef = 0.8 * Math.max(W, H); const fs = [];
+  const a = -(h11 * h12 + h21 * h22) / (h31 * h32); if (isFinite(a) && a > 0) fs.push(Math.sqrt(a));
+  const b = (h12 * h12 + h22 * h22 - h11 * h11 - h21 * h21) / (h31 * h31 - h32 * h32); if (isFinite(b) && b > 0) fs.push(Math.sqrt(b));
+  const okf = fs.filter(v => v > 0.75 * fDef && v < 1.3 * fDef);
+  if (okf.length) { fSamples.push(okf.reduce((x, y) => x + y, 0) / okf.length / Math.max(W, H)); if (fSamples.length > 25) fSamples.shift(); }
+  const f = fSamples.length >= 3 ? median(fSamples) * Math.max(W, H) : fDef;
+  const k1 = [h11 / f, h21 / f, h31], k2 = [h12 / f, h22 / f, h32], k3 = [h13 / f, h23 / f, h33];
+  const nrm = v => Math.hypot(v[0], v[1], v[2]);
+  let lam = 2 / (nrm(k1) + nrm(k2)); if (k3[2] * lam < 0) lam = -lam;
+  const r1 = k1.map(v => v * lam), r2 = k2.map(v => v * lam), t = k3.map(v => v * lam);
+  let r3 = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]];
+  const n3 = nrm(r3); r3 = r3.map(v => v / n3);
+  if (r3[0] * t[0] + r3[1] * t[1] + r3[2] * t[2] > 0) r3 = r3.map(v => -v);  // r3 aponta para a câmara
+  const down = r3.map(v => -v);
+  const proj = (x, y, A) => { const P = [r1[0] * x + r2[0] * y + t[0] + A * down[0], r1[1] * x + r2[1] * y + t[1] + A * down[1], r1[2] * x + r2[2] * y + t[2] + A * down[2]]; return P[2] > 1 ? { x: f * P[0] / P[2] + cx, y: f * P[1] / P[2] + cy } : null; };
+  // Aresta da frente: a do topo mais baixa na imagem (a mais próxima da câmara)
+  let fi = 0, fy = -1e9; for (let i = 0; i < 4; i++) { const yy = (fq[i].y + fq[(i + 1) % 4].y) / 2; if (yy > fy) { fy = yy; fi = i; } }
+  return { proj, M, fq, front: [fi, (fi + 1) % 4], f, m };
+}
+function estimateHeight(support, faceQ, refQ, refKey) {
+  const W = support.cols, H = support.rows;
+  const pose = poseFromTop(faceQ, refQ, refKey, W, H); if (!pose) return null;
+  const [i, j] = pose.front, Mi = pose.M[i], Mj = pose.M[j];
+  const on = p => p && p.x >= 0 && p.y >= 0 && p.x < W && p.y < H && support.ucharPtr(Math.round(p.y), Math.round(p.x))[0] ? 1 : 0;
+  const seg = (A, n) => { let hit = 0, cnt = 0; for (let k = 1; k < n; k++) { const t = k / n; const p = pose.proj(Mi.x + (Mj.x - Mi.x) * t, Mi.y + (Mj.y - Mi.y) * t, A); if (!p || p.x < 0 || p.y < 0 || p.x >= W || p.y >= H) return -1; hit += on(p); cnt++; } return hit / cnt; };
+  const vert = (M0, A) => { let hit = 0, cnt = 0; for (let k = 1; k <= 16; k++) { hit += on(pose.proj(M0.x, M0.y, A * k / 17)); cnt++; } return hit / cnt; };
+  const minA = Math.max(10, 0.04 * Math.max(pose.m.w, pose.m.h)), maxA = 2500;
+  let best = null;
+  for (let A = minA; A <= maxA; A += A < 300 ? 2 : A < 1000 ? 4 : 8) {
+    const bot = seg(A, 30); if (bot < 0) break;  // saiu da imagem
+    if (bot < 0.55) continue;
+    const v = (vert(Mi, A) + vert(Mj, A)) / 2; if (v < 0.45) continue;
+    const below = Math.max(0, seg(A * 1.06 + 12, 30));
+    const score = bot * v - 0.35 * below;
+    if (!best || score > best.score) best = { A, score, bot, v };
+  }
+  if (!best) return null;
+  return { A: best.A, score: best.score, bottom: [pose.proj(Mi.x, Mi.y, best.A), pose.proj(Mj.x, Mj.y, best.A)], topFront: [pose.fq[i], pose.fq[j]] };
 }
 /* Fração de cada lado do quadrilátero que assenta sobre uma aresta da imagem */
 function edgeSupport(support, q) {
@@ -976,7 +1043,7 @@ function lineQuads(cv, thin, refQ, minArea, total) {
   const pairs = [];
   for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) {
     const a = top[i], b = top[j]; let da = Math.abs(a.ang - b.ang); da = Math.min(da, Math.PI - da);
-    if (da > 0.45) continue;
+    if (da > 0.9) continue;
     // o autocolante tem de ficar entre as duas linhas
     const fa = { x: rc.x - (a.nx * rc.x + a.ny * rc.y - a.rho) * a.nx, y: rc.y - (a.nx * rc.x + a.ny * rc.y - a.rho) * a.ny };
     const fb = { x: rc.x - (b.nx * rc.x + b.ny * rc.y - b.rho) * b.nx, y: rc.y - (b.nx * rc.x + b.ny * rc.y - b.rho) * b.ny };
@@ -1084,7 +1151,10 @@ function liveTick() {
     if (live.off.width !== w) { live.off.width = w; live.off.height = h; lo.width = w; lo.height = h; }
     live.off.getContext('2d').drawImage(lv, 0, 0, w, h);
     let res = null;
-    try { res = detectFace(live.cv, live.off, $('#autoRef').value); } catch (err) { console.error(err); }
+    const wantH = auto.step === 'side' && !fixedC;
+    const eC = toMM($('#fC').value), eL = toMM($('#fL').value);
+    const expect = wantH && eC > 0 && eL > 0 ? { a: eC, b: eL } : null;
+    try { res = detectFace(live.cv, live.off, $('#autoRef').value, { height: wantH, expect }); } catch (err) { console.error(err); }
     lctx.drawImage(live.off, 0, 0);  // o contorno fica sobre a mesma imagem que foi analisada
     live.last = res;
     const dot = $('#liveDot'), read = $('#liveRead');
@@ -1092,7 +1162,16 @@ function liveTick() {
       const lw = Math.max(2, w / 260);
       const quad = (q, col, fill) => { lctx.beginPath(); q.forEach((p, i) => i ? lctx.lineTo(p.x, p.y) : lctx.moveTo(p.x, p.y)); lctx.closePath(); lctx.fillStyle = fill; lctx.fill(); lctx.lineWidth = lw; lctx.strokeStyle = col; lctx.stroke(); };
       quad(res.face, '#2563eb', 'rgba(37,99,235,.14)'); quad(res.ref, '#f2b705', 'rgba(242,183,5,.22)');
-      const m = faceSizeMM(orderQuad(res.ref), orderQuad(res.face), $('#autoRef').value);
+      let m = faceSizeMM(orderQuad(res.ref), orderQuad(res.face), $('#autoRef').value);
+      if (wantH) {
+        if (res.height) {
+          quad([res.height.topFront[0], res.height.topFront[1], res.height.bottom[1], res.height.bottom[0]], '#16a34a', 'rgba(22,163,74,.16)');
+          m = { w: 1, h: res.height.A };
+        } else {
+          m = null; live.hist = []; live.cur = null; $('#liveRec').disabled = true;
+          read.textContent = 'Incline para ver a frente e a aresta de baixo'; dot.className = 'dot';
+        }
+      }
       if (m && isFinite(m.w) && isFinite(m.h) && m.w > 0 && m.h > 0) {
         live.hist.push(m); if (live.hist.length > 7) live.hist.shift();
         const W = median(live.hist.map(x => x.w)), H = median(live.hist.map(x => x.h));
@@ -1154,9 +1233,14 @@ $('#liveAdjust').addEventListener('click', () => {
   const box = (bw, bh) => [{ x: cx - bw, y: cy - bh }, { x: cx + bw, y: cy - bh }, { x: cx + bw, y: cy + bh }, { x: cx - bw, y: cy + bh }];
   auto.ref = res ? res.ref : box(s0 * 0.08, s0 * 0.08);
   auto.face = res ? res.face : box(s0 * 0.35, s0 * 0.28);
-  $('#autoWrap').classList.remove('hidden');
-  $('#autoMsg').textContent = 'Arraste os cantos azuis para os 4 cantos da face da caixa';
-  drawAuto(); applyAuto();
+  auto.bottom = null;
+  if (auto.step === 'side' && !fixedC) {
+    if (res && res.height) auto.bottom = res.height.bottom.map(p => ({ x: p.x, y: p.y }));
+    else { const fq = orderQuad(auto.face); auto.bottom = [{ x: fq[3].x, y: fq[3].y + s0 * 0.25 }, { x: fq[2].x, y: fq[2].y + s0 * 0.25 }]; }
+  }
+  $('#autoWrap').classList.remove('hidden'); $('#lgFront').classList.toggle('hidden', !auto.bottom);
+  $('#autoMsg').textContent = auto.bottom ? 'Azul: os 4 cantos do topo. Verde: os 2 cantos de baixo da frente, onde a caixa toca na mesa' : 'Arraste os cantos azuis para os 4 cantos da face da caixa';
+  applyAuto(); drawAuto();
   $('#autoWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 $('#autoRef').addEventListener('change', () => { syncMarkUI(); store.set('mc_ref', $('#autoRef').value); if (live) live.hist = []; if (auto.img) runDetect(); });
@@ -1207,6 +1291,12 @@ function drawAuto() {
   };
   if (auto.face) quad(auto.face, '#2563eb', 'rgba(37,99,235,.12)');
   if (auto.ref) quad(auto.ref, '#f2b705', 'rgba(242,183,5,.18)');
+  if (auto.bottom && auto.pose) {
+    const [i, j] = auto.pose.front, fq = auto.pose.fq;
+    actx.beginPath(); actx.moveTo(fq[i].x, fq[i].y); actx.lineTo(auto.bottom[0].x, auto.bottom[0].y); actx.lineTo(auto.bottom[1].x, auto.bottom[1].y); actx.lineTo(fq[j].x, fq[j].y); actx.closePath();
+    actx.fillStyle = 'rgba(22,163,74,.14)'; actx.fill(); actx.lineWidth = lw; actx.strokeStyle = '#16a34a'; actx.stroke();
+  }
+  if (auto.bottom) auto.bottom.forEach(p => { actx.beginPath(); actx.arc(p.x, p.y, rad, 0, 7); actx.fillStyle = 'rgba(255,255,255,.85)'; actx.fill(); actx.lineWidth = lw; actx.strokeStyle = '#16a34a'; actx.stroke(); });
   // Lupa: mostra o canto ampliado ao lado do dedo, para acertar com precisão
   if (auto.drag) {
     const p = auto[auto.drag.key][auto.drag.i], R = Math.round(Math.min(ac.width, ac.height) * 0.16), Z = 3;
@@ -1216,7 +1306,7 @@ function drawAuto() {
     actx.drawImage(auto.img, (p.x - R / Z) * auto.img.width / ac.width, (p.y - R / Z) * auto.img.height / ac.height, (2 * R / Z) * auto.img.width / ac.width, (2 * R / Z) * auto.img.height / ac.height, lx - R, ly - R, 2 * R, 2 * R);
     actx.strokeStyle = '#ffffff'; actx.lineWidth = lw; actx.beginPath(); actx.moveTo(lx - R, ly); actx.lineTo(lx + R, ly); actx.moveTo(lx, ly - R); actx.lineTo(lx, ly + R); actx.stroke();
     actx.restore();
-    actx.beginPath(); actx.arc(lx, ly, R, 0, 7); actx.lineWidth = lw * 1.5; actx.strokeStyle = auto.drag.key === 'ref' ? '#f2b705' : '#2563eb'; actx.stroke();
+    actx.beginPath(); actx.arc(lx, ly, R, 0, 7); actx.lineWidth = lw * 1.5; actx.strokeStyle = auto.drag.key === 'ref' ? '#f2b705' : auto.drag.key === 'bottom' ? '#16a34a' : '#2563eb'; actx.stroke();
   }
 }
 function applyAuto() {
@@ -1224,7 +1314,23 @@ function applyAuto() {
   const r = faceSizeMM(orderQuad(auto.ref), orderQuad(auto.face), $('#autoRef').value);
   if (!r || !isFinite(r.w) || !isFinite(r.h) || r.w <= 0 || r.h <= 0) { auto.res = null; $('#autoRes').textContent = 'Cantos inválidos'; return; }
   const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
-  auto.res = r;
+  auto.res = r; auto.pose = null;
+  if (auto.bottom) {
+    // A de cada canto de baixo: o valor cuja projeção cai mais perto do ponto marcado
+    const pose = poseFromTop(auto.face, auto.ref, $('#autoRef').value, ac.width, ac.height); auto.pose = pose;
+    if (!pose) { auto.res = null; $('#autoRes').textContent = 'Cantos inválidos'; return; }
+    // emparelha cada ponto verde com o canto da frente mais próximo
+    const [i, j] = pose.front; const fq = pose.fq;
+    const d0 = Math.hypot(auto.bottom[0].x - fq[i].x, auto.bottom[0].y - fq[i].y) + Math.hypot(auto.bottom[1].x - fq[j].x, auto.bottom[1].y - fq[j].y);
+    const d1 = Math.hypot(auto.bottom[1].x - fq[i].x, auto.bottom[1].y - fq[i].y) + Math.hypot(auto.bottom[0].x - fq[j].x, auto.bottom[0].y - fq[j].y);
+    if (d1 < d0) auto.bottom.reverse();
+    const fitA = (M0, b) => { let bA = 0, bd = 1e18; for (let A = 1; A <= 3000; A += 1) { const q = pose.proj(M0.x, M0.y, A); if (!q) break; const dd = (q.x - b.x) ** 2 + (q.y - b.y) ** 2; if (dd < bd) { bd = dd; bA = A; } } return bA; };
+    const A = (fitA(pose.M[i], auto.bottom[0]) + fitA(pose.M[j], auto.bottom[1])) / 2;
+    auto.res = { w: 1, h: A };
+    const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
+    $('#autoRes').textContent = 'Altura: A ' + f(A) + ' ' + cfg.unit;
+    return;
+  }
   $('#autoRes').textContent = auto.step === 'top'
     ? (fixedC ? 'Secção: L ' + f(r.w) + ' × A ' + f(r.h) : 'Topo: C ' + f(Math.max(r.w, r.h)) + ' × L ' + f(Math.min(r.w, r.h))) + ' ' + cfg.unit
     : 'Lado: A ' + f(r.h) + ' ' + cfg.unit;
@@ -1233,18 +1339,18 @@ function acPoint(e) { const b = ac.getBoundingClientRect(); return { x: (e.clien
 ac.addEventListener('pointerdown', e => {
   if (!auto.ref) return;
   const p = acPoint(e); let best = null, bd = 28 * p.k;
-  for (const key of ['ref', 'face']) auto[key].forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = { key, i }; } });
+  for (const key of ['ref', 'face', 'bottom']) (auto[key] || []).forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = { key, i }; } });
   if (best) { auto.drag = best; ac.setPointerCapture(e.pointerId); e.preventDefault(); }
 });
 ac.addEventListener('pointermove', e => {
   if (!auto.drag) return;
   const p = acPoint(e);
   auto[auto.drag.key][auto.drag.i] = { x: Math.max(0, Math.min(ac.width, p.x)), y: Math.max(0, Math.min(ac.height, p.y)) };
-  drawAuto(); applyAuto();
+  applyAuto(); drawAuto();
 });
-const endDrag = () => { if (auto.drag) { auto.drag = null; drawAuto(); } };
+const endDrag = () => { if (auto.drag) { auto.drag = null; applyAuto(); drawAuto(); } };
 ac.addEventListener('pointerup', endDrag); ac.addEventListener('pointercancel', endDrag);
-window.__autoTest = { detectFace, faceSizeMM, loadCV, orderQuad };
+window.__autoTest = { detectFace, faceSizeMM, loadCV, orderQuad, poseFromTop };
 
 /* ---------- Medição AR (WebXR hit-test) ---------- */
 const AR_STEPS = [
