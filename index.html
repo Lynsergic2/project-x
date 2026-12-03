@@ -217,6 +217,15 @@
 
   <div class="card">
     <div class="card-h"><h2>Medidas</h2><span class="meta">C × L × A em <span class="uLbl">cm</span></span></div>
+    <span class="lbl">Comprimento</span>
+    <div class="seg" id="lenSeg" style="margin-bottom:12px">
+      <button data-len="0" class="on">Medir</button>
+      <button data-len="2000">2 m</button>
+      <button data-len="3000">3 m</button>
+      <button data-len="custom">Outro</button>
+    </div>
+    <div id="lenCustomWrap" class="hidden field" style="margin-top:8px"><label for="lenCustom">Comprimento fixo, m</label><input id="lenCustom" class="num" inputmode="decimal" placeholder="ex.: 6"></div>
+    <p class="hint" id="lenHint" style="margin-top:-4px;margin-bottom:12px">Com um comprimento fixo, a câmara mede só a secção, L × A</p>
     <div class="methods">
       <button class="method main" id="btnAuto"><i data-i="camera"></i><div><b>Câmara automática</b><span>Aponte e veja as medidas em direto, com o autocolante. iPhone e Android</span></div></button>
       <button class="method" id="btnAR"><i data-i="box"></i><div><b>Medir em AR</b><span id="arSupport">A verificar o dispositivo</span></div></button>
@@ -227,6 +236,7 @@
       <ol class="steps">
         <li>Cole o <b>autocolante</b> no topo da caixa e aponte para o topo, com a face inteira à vista. Grave o C e o L</li>
         <li>Passe o autocolante para uma face lateral e aponte para essa face. Grave o A</li>
+        <li>Com comprimento fixo, cole o autocolante na ponta (a secção) e grave L × A de uma vez</li>
       </ol>
       <div style="margin-top:12px"><label for="autoRef">Referência</label>
         <div class="with-btn">
@@ -241,8 +251,8 @@
         <div id="markSizeWrap" class="field" style="margin-top:8px"><label for="markSize">Lado real do autocolante impresso, mm <span class="opt">meça com uma régua</span></label><input id="markSize" class="num" inputmode="decimal"></div>
         <p class="hint" style="margin-top:4px">Use o de 10 cm em caixas grandes e o de 5 cm em caixas pequenas</p></div>
       <div class="seg" style="margin-top:12px">
-        <button class="on" data-face="top">1. Topo, C × L</button>
-        <button data-face="side">2. Lado, A</button>
+        <button class="on" data-face="top" id="faceTopBtn">1. Topo, C × L</button>
+        <button data-face="side" id="faceSideBtn">2. Lado, A</button>
       </div>
       <div id="liveBox" class="hidden" style="margin-top:12px">
         <div class="live">
@@ -495,8 +505,32 @@ function saveRecord() {
 function clearForm(keepSupplier) {
   ['fArtigo','fEan','fC','fL','fA','fPeso','fQtd'].forEach(id => $('#' + id).value = '');
   if (!keepSupplier) $('#fFornecedor').value = '';
-  lastMethod = 'manual'; updateVol();
+  lastMethod = 'manual'; applyFixed(); updateVol();
 }
+/* Comprimento fixo (barras e perfis de 2 m, 3 m, ...): fica escolhido de um registo para o seguinte */
+var fixedC = +store.get('mc_fixedC', 0) || 0;
+function applyFixed() {
+  const sel = fixedC === 0 ? '0' : fixedC === 2000 ? '2000' : fixedC === 3000 ? '3000' : 'custom';
+  $$('#lenSeg [data-len]').forEach(b => b.classList.toggle('on', b.dataset.len === sel));
+  $('#lenCustomWrap').classList.toggle('hidden', sel !== 'custom');
+  if (sel === 'custom' && fixedC && document.activeElement !== $('#lenCustom')) $('#lenCustom').value = String(fixedC / 1000).replace('.', ',');
+  const fc = $('#fC'); fc.readOnly = !!fixedC;
+  $('#lenHint').classList.toggle('hidden', !fixedC);
+  if (fixedC) setDim('fC', fixedC);
+  if (typeof setFace === 'function' && $('#faceTopBtn')) {
+    $('#faceTopBtn').textContent = fixedC ? 'Secção, L × A' : '1. Topo, C × L';
+    $('#faceSideBtn').classList.toggle('hidden', !!fixedC);
+    if (fixedC && auto.step === 'side') setFace('top'); else setFace(auto.step);
+  }
+}
+$$('#lenSeg [data-len]').forEach(b => b.addEventListener('click', () => {
+  const v = b.dataset.len;
+  if (v === 'custom') { fixedC = parseNum($('#lenCustom').value) * 1000 || 0; $('#lenCustomWrap').classList.remove('hidden'); $$('#lenSeg [data-len]').forEach(x => x.classList.toggle('on', x === b)); if (!fixedC) { $('#lenCustom').focus(); return; } }
+  else fixedC = +v;
+  if (!fixedC) $('#fC').value = '';
+  store.set('mc_fixedC', fixedC); applyFixed(); updateVol();
+}));
+$('#lenCustom').addEventListener('change', () => { const v = parseNum($('#lenCustom').value); if (v > 0) { fixedC = Math.round(v * 1000); store.set('mc_fixedC', fixedC); applyFixed(); updateVol(); } });
 $('#btnSave').addEventListener('click', saveRecord);
 $('#btnClear').addEventListener('click', () => clearForm(false));
 function updateBadge() { $('#countBadge').textContent = records.length ? '(' + records.length + ')' : ''; }
@@ -1008,7 +1042,7 @@ $('#btnAuto').addEventListener('click', () => {
 $$('.seg [data-face]').forEach(b => b.addEventListener('click', () => setFace(b.dataset.face)));
 function setFace(f) {
   auto.step = f; $$('.seg [data-face]').forEach(x => x.classList.toggle('on', x.dataset.face === f));
-  $('#liveRecTx').textContent = $('#autoRecTx').textContent = f === 'top' ? 'Gravar C × L' : 'Gravar A';
+  $('#liveRecTx').textContent = $('#autoRecTx').textContent = f === 'top' ? (fixedC ? 'Gravar L × A' : 'Gravar C × L') : 'Gravar A';
   if (auto.img) applyAuto();
   if (live) live.hist = [];
 }
@@ -1067,7 +1101,7 @@ function liveTick() {
         live.cur = { w: W, h: H, stable };
         const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
         read.textContent = auto.step === 'top'
-          ? f(Math.max(W, H)) + ' × ' + f(Math.min(W, H)) + ' ' + cfg.unit
+          ? (fixedC ? 'L ' + f(W) + ' × A ' + f(H) : f(Math.max(W, H)) + ' × ' + f(Math.min(W, H))) + ' ' + cfg.unit
           : 'A ' + f(H) + ' ' + cfg.unit;
         dot.className = 'dot ' + (stable ? 'ok' : 'wait');
         $('#liveRec').disabled = false;
@@ -1085,6 +1119,14 @@ function liveTick() {
 function commitFace(w, h, method, fromLive) {
   if (navigator.vibrate) navigator.vibrate(60);
   lastMethod = method;
+  if (fixedC) {
+    // Secção: a largura é a medida na horizontal e a altura na vertical
+    setDim('fC', fixedC); setDim('fL', w); setDim('fA', h);
+    stopLive(); $('#autoWrap').classList.add('hidden'); auto.img = null;
+    toast('L e A gravados. Confirme e toque em Guardar registo');
+    $('#btnSave').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
   if (auto.step === 'top') {
     setDim('fC', Math.max(w, h)); setDim('fL', Math.min(w, h));
     toast('C e L gravados. Agora aponte para uma face lateral');
@@ -1184,7 +1226,7 @@ function applyAuto() {
   const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
   auto.res = r;
   $('#autoRes').textContent = auto.step === 'top'
-    ? 'Topo: C ' + f(Math.max(r.w, r.h)) + ' × L ' + f(Math.min(r.w, r.h)) + ' ' + cfg.unit
+    ? (fixedC ? 'Secção: L ' + f(r.w) + ' × A ' + f(r.h) : 'Topo: C ' + f(Math.max(r.w, r.h)) + ' × L ' + f(Math.min(r.w, r.h))) + ' ' + cfg.unit
     : 'Lado: A ' + f(r.h) + ' ' + cfg.unit;
 }
 function acPoint(e) { const b = ac.getBoundingClientRect(); return { x: (e.clientX - b.left) * ac.width / b.width, y: (e.clientY - b.top) * ac.height / b.height, k: ac.width / b.width }; }
@@ -1281,7 +1323,7 @@ $('#arMark').addEventListener('click', () => {
   if (navigator.vibrate) navigator.vibrate(40);
   if (xr.points.length === 4) {
     const P = xr.points;
-    setDim('fC', d3(P[0], P[1])); setDim('fL', d3(P[1], P[2])); setDim('fA', arHeight());
+    setDim('fC', fixedC || d3(P[0], P[1])); setDim('fL', d3(P[1], P[2])); setDim('fA', arHeight());
     lastMethod = 'ar';
     arUpdateText();
     setTimeout(() => { if (xr) xr.session.end(); toast('Medidas preenchidas. Confirme e guarde.'); }, 1200);
@@ -1291,7 +1333,7 @@ $('#arUndo').addEventListener('click', () => { if (xr && xr.points.length) { xr.
 $('#arExit').addEventListener('click', () => { if (xr) xr.session.end(); });
 
 /* ---------- Init ---------- */
-applyUnit(); updateBadge(); updateVol();
+applyUnit(); updateBadge(); applyFixed(); updateVol();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   // Atualizações automáticas: ao abrir ou voltar à app procura uma versão nova e recarrega sozinha
   const hadController = !!navigator.serviceWorker.controller;
