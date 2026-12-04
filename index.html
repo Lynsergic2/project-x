@@ -258,7 +258,7 @@
           <a class="btn" id="refPrint" href="tapete-a4.pdf" target="_blank" rel="noopener" style="flex:0 0 auto;text-decoration:none"><i data-i="download"></i>Imprimir</a>
         </div>
         <div id="markSizeWrap" class="field" style="margin-top:8px"><label for="markSize"><span id="markSizeLbl">Lado real do autocolante impresso, mm</span> <span class="opt">meça com uma régua</span></label><input id="markSize" class="num" inputmode="decimal"></div>
-        <p class="hint" style="margin-top:4px" id="refHint">O tapete funciona com caixas de qualquer cor. Imprima a 100%, em papel mate</p></div>
+        <p class="hint" style="margin-top:4px" id="refHint">O tapete funciona com caixas de qualquer cor. Imprima a 100% (tamanho real), em papel normal</p></div>
       <div class="seg hidden" style="margin-top:12px">
         <button class="on" data-face="top" id="faceTopBtn">1. Topo, C × L</button>
         <button data-face="side" id="faceSideBtn">2. Altura, A</button>
@@ -793,7 +793,7 @@ function syncMarkUI() {
   const k = $('#autoRef').value; $('#markSizeWrap').classList.toggle('hidden', !isMark(k) && !isMat(k));
   $('#markSizeLbl').textContent = isMat(k) ? 'Linha de controlo impressa no tapete, mm' : 'Lado real do autocolante impresso, mm';
   $('#refPrint').href = k === 'matA3' ? 'tapete-a3.pdf' : isMat(k) ? 'tapete-a4.pdf' : 'autocolantes.pdf';
-  $('#refHint').textContent = isMat(k) ? 'O tapete funciona com caixas de qualquer cor. Imprima a 100%, em papel mate' : 'Use o de 10 cm em caixas grandes e o de 5 cm em caixas pequenas';
+  $('#refHint').textContent = isMat(k) ? 'O tapete funciona com caixas de qualquer cor. Imprima a 100% (tamanho real), em papel normal' : 'Use o de 10 cm em caixas grandes e o de 5 cm em caixas pequenas';
   if (isMark(k) || isMat(k)) $('#markSize').value = String(markSizes[k]).replace('.', ',');
   if (isMark(k)) REFS[k] = [markSizes[k], markSizes[k]];
 }
@@ -994,6 +994,30 @@ function findMat(cv, gray, refKey, sc) {
   const spread = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / (k * M.s);
   return { quads, H, Hinv, n: quads.length, weak: spread < 2 };
 }
+/* Máscara (na imagem reduzida) de tudo o que está impresso no tapete: marcas, grelha, linha de controlo, textos e bordas
+   do papel. Essas arestas são do tapete, não da caixa, e eram confundidas com ela. */
+function matPrintMask(cv, mat, refKey, sc, w, h) {
+  const M = MATS[refKey], k = (markSizes[refKey] || M.ctl) / M.ctl;
+  const m = cv.Mat.zeros(h, w, cv.CV_8UC1), col = new cv.Scalar(255);
+  const P = (x, y) => { const q = applyH(mat.H, { x: x * k, y: y * k }); return new cv.Point(Math.round(q.x * sc), Math.round(q.y * sc)); };
+  const thick = Math.max(3, Math.round(Math.hypot(P(0, 0).x - P(3, 0).x, P(0, 0).y - P(3, 0).y)));
+  const line = (x1, y1, x2, y2) => cv.line(m, P(x1, y1), P(x2, y2), col, thick);
+  const poly = pts => { const a = cv.matFromArray(pts.length, 1, cv.CV_32SC2, pts.flatMap(([x, y]) => { const p = P(x, y); return [p.x, p.y]; })); const v = new cv.MatVector(); v.push_back(a); cv.fillPoly(m, v, col); v.delete(); a.delete(); };
+  // bordas do papel
+  line(0, 0, M.w, 0); line(M.w, 0, M.w, M.h); line(M.w, M.h, 0, M.h); line(0, M.h, 0, 0);
+  // marcas (com uma margem)
+  M.pos.forEach(([x, y]) => poly([[x - 3, y - 3], [x + M.s + 3, y - 3], [x + M.s + 3, y + M.s + 3], [x - 3, y + M.s + 3]]));
+  // grelha de 1 cm das primeiras impressões
+  const x0 = 10, x1 = M.w - 10, y0 = 10 + M.s + 6, y1 = M.h - 10 - M.s - 6;
+  for (let x = Math.ceil(x0 / 10) * 10; x <= x1; x += 10) line(x, y0, x, y1);
+  for (let y = Math.ceil(y0 / 10) * 10; y <= y1; y += 10) line(x0, y, x1, y);
+  line(x0, y0, x1, y0); line(x0, y1, x1, y1);
+  // linha de controlo e textos
+  const ly = 10 + M.s + 3; poly([[8, ly - 2.5], [M.w - 8, ly - 2.5], [M.w - 8, ly + 7], [8, ly + 7]]);
+  const ty = M.h - 10 - M.s - 2.5; poly([[M.w / 2 - 95, ty - 4], [M.w / 2 + 95, ty - 4], [M.w / 2 + 95, ty + 2], [M.w / 2 - 95, ty + 2]]);
+  line(M.w / 2 - 9, M.h / 2, M.w / 2 + 9, M.h / 2); line(M.w / 2, M.h / 2 - 9, M.w / 2, M.h / 2 + 9);
+  return m;
+}
 /* Posição da câmara em relação à mesa, a partir da homografia mesa (mm) → imagem (px) */
 function planePose(H, W, Hh) {
   const cx = W / 2, cy = Hh / 2;
@@ -1054,7 +1078,8 @@ function matMeasure(mat, face, bottom, section) {
   return { w: (d(X[0], X[1]) + d(X[2], X[3])) / 2, h: (d(X[1], X[2]) + d(X[3], X[0])) / 2, A, front, fq, bottom: [b0, b1] };
 }
 function detectMat(cv, srcCanvas, refKey, opts) {
-  const MAXW = 900;
+  // no direto a imagem é analisada mais pequena (mais rápido); ao capturar, em tamanho maior e com a silhueta
+  const MAXW = (opts && opts.maxw) || 900;
   const sc = Math.min(1, MAXW / Math.max(srcCanvas.width, srcCanvas.height));
   const src = cv.imread(srcCanvas), img = new cv.Mat();
   cv.resize(src, img, new cv.Size(Math.round(src.cols * sc), Math.round(src.rows * sc)), 0, 0, cv.INTER_AREA); src.delete();
@@ -1073,16 +1098,20 @@ function detectMat(cv, srcCanvas, refKey, opts) {
   cv.Canny(blur, edges, Math.max(10, 0.5 * v), Math.min(255, 1.2 * v));
   const k3 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
   cv.dilate(edges, edges, k3); cv.dilate(edges, edges, k3);
-  const quads = findQuads(cv, edges, total * 0.004, total * 0.9);
   const thin = new cv.Mat(); cv.Canny(blur, thin, 10, 30);
+  const pm = matPrintMask(cv, mat, refKey, sc, gray.cols, gray.rows);
+  edges.setTo(new cv.Scalar(0), pm); thin.setTo(new cv.Scalar(0), pm); pm.delete();
+  const quads = findQuads(cv, edges, total * 0.004, total * 0.9);
   const support = new cv.Mat(); cv.dilate(thin, support, k3); cv.dilate(support, support, k3);
   const gw = gray.cols, gh = gray.rows;
   blur.delete(); k3.delete(); gray.delete();
   // A mira (centro da imagem) escolhe a caixa
-  const c0 = { x: gw / 2, y: gh / 2 }, r0 = Math.max(gw, gh) * 0.01;
-  const aim = [{ x: c0.x - r0, y: c0.y - r0 }, { x: c0.x + r0, y: c0.y - r0 }, { x: c0.x + r0, y: c0.y + r0 }, { x: c0.x - r0, y: c0.y + r0 }];
-  const cands = quads.filter(c => inQuad(c.q, c0)).map(c => c.q);
-  try { cands.push(...lineQuads(cv, thin, aim, total * 0.004, total)); } catch (e) { console.error(e); }
+  const r0 = Math.max(gw, gh) * 0.01, aims = [0, 0.06, 0.12].map(dy => ({ x: gw / 2, y: gh * (0.5 - dy) }));
+  const cands = quads.filter(c => aims.some(a => inQuad(c.q, a))).map(c => c.q);
+  for (const c0 of aims) {
+    const aim = [{ x: c0.x - r0, y: c0.y - r0 }, { x: c0.x + r0, y: c0.y - r0 }, { x: c0.x + r0, y: c0.y + r0 }, { x: c0.x - r0, y: c0.y + r0 }];
+    try { cands.push(...lineQuads(cv, thin, aim, total * 0.004, total)); } catch (e) { console.error(e); }
+  }
   const up = q => q.map(p => ({ x: p.x / sc, y: p.y / sc }));
   const mk = mat.quads.map(q => ({ x: q.reduce((a, p) => a + p.x, 0) / 4 * sc, y: q.reduce((a, p) => a + p.y, 0) / 4 * sc }));
   const section = !!(opts && opts.section);
@@ -1490,7 +1519,7 @@ function liveTick() {
     const wantH = (auto.step === 'side' || auto.step === 'all') && !fixedC;
     const eC = toMM($('#fC').value), eL = toMM($('#fL').value);
     const expect = wantH && eC > 0 && eL > 0 ? { a: eC, b: eL } : null;
-    try { res = detectFace(live.cv, live.off, $('#autoRef').value, { height: wantH, expect, section: !!fixedC, silhouette: (live.n = (live.n || 0) + 1) % 3 === 0 }); } catch (err) { console.error(err); }
+    try { res = detectFace(live.cv, live.off, $('#autoRef').value, { height: wantH, expect, section: !!fixedC, silhouette: false, maxw: 640 }); } catch (err) { console.error(err); }
     lctx.drawImage(live.off, 0, 0);  // o contorno fica sobre a mesma imagem que foi analisada
     if (isMat($('#autoRef').value)) {
       // mira ao centro: a caixa escolhida é a que está debaixo dela
@@ -1555,7 +1584,7 @@ function liveTick() {
     }
   }
   const spent = performance.now() - t0;
-  live && (live.timer = setTimeout(liveTick, Math.max(30, 150 - spent)));
+  live && (live.timer = setTimeout(liveTick, Math.max(15, 70 - spent)));
 }
 function commitFace(w, h, method, fromLive, A) {
   if (navigator.vibrate) navigator.vibrate(60);
