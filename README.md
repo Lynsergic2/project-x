@@ -2,7 +2,7 @@
 
 App web para telemóvel que mede caixas (C × L × A), calcula o volume em m³, regista fornecedor, artigo e EAN (também por leitura de código de barras) e exporta para Excel (.xlsx) ou TXT para importar no WMS.
 
-- Câmara automática: cole um autocolante de referência (10 ou 5 cm, ver autocolantes.pdf), aponte e as medidas aparecem em direto (iPhone e Android)
+- Câmara automática: pouse o tapete de medição (tapete-a4.pdf ou tapete-a3.pdf, com marcas ArUco) na mesa, aponte a mira ao topo da caixa e toque em Capturar. Funciona com caixas de qualquer cor (iPhone e Android). Os autocolantes antigos continuam disponíveis
 - Medição em AR (Android com Chrome e ARCore), por foto ou manual
 - Registos guardados no próprio telemóvel
 - Formato de exportação configurável no separador Exportação
