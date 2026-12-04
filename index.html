@@ -140,6 +140,12 @@
   .live-read { position:relative; display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:0; background:#171717; color:#ededed; font-family:var(--mono); font-size:18px; line-height:24px; font-variant-numeric:tabular-nums; }
   .live-read .dot { width:8px; height:8px; border-radius:50%; background:#85858b; flex:0 0 8px; transition:background-color .15s var(--ease); }
   .live-read .dot.ok { background:#4cc38a; } .live-read .dot.wait { background:#f2b705; }
+  .live-tilt { display:flex; align-items:center; gap:12px; padding:8px 12px; background:#171717; color:#b4b4b8; font-size:13px; line-height:20px; border-top:1px solid #2a2a2e; }
+  .live-tilt.hidden { display:none; }
+  .tilt-bar { position:relative; flex:0 0 120px; height:8px; border-radius:4px; background:#2a2a2e; }
+  .tilt-ok { position:absolute; left:33.3%; width:33.3%; top:0; bottom:0; border-radius:4px; background:rgba(76,195,138,.45); }
+  .tilt-pos { position:absolute; top:-3px; width:4px; height:14px; margin-left:-2px; border-radius:2px; background:#ededed; transition:left .1s linear; }
+  #liveBox .live-tilt, #liveBox .live-read:has(+ .live-tilt.hidden) { border-radius:0 0 8px 8px; }
   #autoCanvas { width:100%; border-radius:8px; touch-action:none; background:#222; display:block; }
   .legend { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:8px; font-size:13px; color:var(--tx2); }
   .legend .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
@@ -236,7 +242,7 @@
       <ol class="steps">
         <li>Cole o <b>autocolante</b> no topo da caixa</li>
         <li>Aponte na diagonal, cerca de 45°, até ver <b>o topo e a frente</b> da caixa inteiros, incluindo a aresta de baixo, onde toca na mesa</li>
-        <li>Quando aparecerem as 3 medidas, toque em Gravar. Se não aparecerem em 2 ou 3 segundos, toque em <b>Marcar cantos</b> e arraste os pontos</li>
+        <li>Toque em <b>Capturar</b>. A imagem fica parada com os pontos nos cantos. Acerte os que estiverem fora do sítio e toque em Gravar</li>
         <li>Com comprimento fixo, cole o autocolante na ponta (a secção) e grave L × A</li>
       </ol>
       <div style="margin-top:12px"><label for="autoRef">Referência</label>
@@ -260,12 +266,13 @@
           <video id="liveVideo" playsinline muted></video>
           <canvas id="liveOverlay"></canvas>
         </div>
-        <div class="live-read" style="border-radius:0 0 8px 8px"><span class="dot" id="liveDot"></span><span id="liveRead">A procurar a referência</span></div>
+        <div class="live-read"><span class="dot" id="liveDot"></span><span id="liveRead">A procurar a referência</span></div>
+        <div class="live-tilt hidden" id="liveTilt"><span class="tilt-bar"><i class="tilt-ok"></i><i class="tilt-pos" id="liveTiltPos"></i></span><span id="liveTiltTx"></span></div>
         <div class="btns" style="margin-top:8px">
           <button class="btn quiet" id="liveStop" style="flex:0 0 auto">Fechar</button>
-          <button class="btn" id="liveAdjust" style="flex:0 0 auto"><i data-i="pencil"></i>Marcar cantos</button>
-          <button class="btn accent" id="liveRec" disabled><i data-i="save"></i><span id="liveRecTx">Gravar C × L</span></button>
+          <button class="btn dark" id="liveRec"><i data-i="camera"></i><span id="liveRecTx">Capturar</span></button>
         </div>
+        <p class="hint" style="margin-top:4px">Não precisa de segurar o ângulo: toque em Capturar e confirme os cantos na imagem parada</p>
       </div>
       <div class="btns" style="margin-top:12px" id="liveStartRow">
         <button class="btn dark" id="liveStart"><i data-i="camera"></i>Abrir câmara</button>
@@ -1113,7 +1120,7 @@ $('#btnAuto').addEventListener('click', () => {
 $$('.seg [data-face]').forEach(b => b.addEventListener('click', () => setFace(b.dataset.face)));
 function setFace(f) {
   auto.step = f; $$('.seg [data-face]').forEach(x => x.classList.toggle('on', x.dataset.face === f));
-  $('#liveRecTx').textContent = $('#autoRecTx').textContent = f === 'all' ? 'Gravar C × L × A' : f === 'top' ? (fixedC ? 'Gravar L × A' : 'Gravar C × L') : 'Gravar A';
+  $('#autoRecTx').textContent = f === 'all' ? 'Gravar C × L × A' : f === 'top' ? (fixedC ? 'Gravar L × A' : 'Gravar C × L') : 'Gravar A';
   if (auto.img) applyAuto();
   if (live) live.hist = [];
 }
@@ -1124,7 +1131,22 @@ let live = null;
 const lv = $('#liveVideo'), lo = $('#liveOverlay'), lctx = lo.getContext('2d');
 $('#liveStart').addEventListener('click', startLive);
 $('#liveStop').addEventListener('click', stopLive);
+/* beta: 0° = telemóvel deitado a olhar para baixo, 90° = de pé a olhar em frente. O ideal fica entre 35° e 60° */
+function onTilt(e) {
+  if (e.beta == null) return;
+  const b = Math.abs(e.beta), wantH = auto.step === 'all' && !fixedC;
+  $('#liveTilt').classList.toggle('hidden', !wantH); if (!wantH) return;
+  $('#liveTiltPos').style.left = Math.max(0, Math.min(100, (b - 10) / 75 * 100)) + '%';
+  $('#liveTiltTx').textContent = b < 32 ? 'Incline mais: tem de se ver a frente da caixa' : b > 62 ? 'Aponte mais para baixo: tem de se ver o topo' : 'Ângulo bom';
+  $('#liveTiltTx').style.color = b >= 32 && b <= 62 ? '#4cc38a' : '';
+}
+function askTilt() {
+  const D = window.DeviceOrientationEvent; if (!D) return;
+  const on = () => window.addEventListener('deviceorientation', onTilt);
+  if (typeof D.requestPermission === 'function') D.requestPermission().then(st => { if (st === 'granted') on(); }).catch(() => {}); else on();
+}
 async function startLive() {
+  askTilt();
   const msg = $('#autoMsg');
   $('#autoWrap').classList.add('hidden');
   msg.textContent = 'A preparar o detetor. Na primeira vez pode demorar alguns segundos';
@@ -1134,7 +1156,7 @@ async function startLive() {
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); }
   catch (err) { msg.textContent = 'Sem acesso à câmara (' + (err.name || err) + '). Confirme a permissão e que a app está em HTTPS'; return; }
   lv.srcObject = stream; await lv.play().catch(() => {});
-  live = { cv, stream, hist: [], cur: null, timer: null, off: document.createElement('canvas') };
+  live = { cv, stream, hist: [], cur: null, timer: null, off: document.createElement('canvas'), pi: 0, pool: Array.from({ length: 8 }, () => ({ c: document.createElement('canvas'), res: null, m: null, t: 0 })) };
   $('#liveBox').classList.remove('hidden'); $('#liveStartRow').classList.add('hidden');
   msg.textContent = 'Mantenha o autocolante e a face inteira dentro da imagem';
   liveTick();
@@ -1142,6 +1164,7 @@ async function startLive() {
 function stopLive() {
   if (!live) return;
   clearTimeout(live.timer); live.stream.getTracks().forEach(t => t.stop()); live = null;
+  window.removeEventListener('deviceorientation', onTilt); $('#liveTilt').classList.add('hidden');
   lv.srcObject = null;
   $('#liveBox').classList.add('hidden'); $('#liveStartRow').classList.remove('hidden');
 }
@@ -1161,6 +1184,9 @@ function liveTick() {
     try { res = detectFace(live.cv, live.off, $('#autoRef').value, { height: wantH, expect }); } catch (err) { console.error(err); }
     lctx.drawImage(live.off, 0, 0);  // o contorno fica sobre a mesma imagem que foi analisada
     live.last = res;
+    const fr = live.pool[live.pi = (live.pi + 1) % live.pool.length];
+    if (fr.c.width !== w) { fr.c.width = w; fr.c.height = h; }
+    fr.c.getContext('2d').drawImage(live.off, 0, 0); fr.res = res; fr.m = null; fr.t = performance.now(); live.lastFr = fr;
     const dot = $('#liveDot'), read = $('#liveRead');
     if (res && res.faceFound) {
       const lw = Math.max(2, w / 260);
@@ -1172,11 +1198,12 @@ function liveTick() {
           quad([res.height.topFront[0], res.height.topFront[1], res.height.bottom[1], res.height.bottom[0]], '#16a34a', 'rgba(22,163,74,.16)');
           m = auto.step === 'all' ? (m ? { w: m.w, h: m.h, A: res.height.A } : null) : { w: 1, h: res.height.A };
         } else {
-          m = null; live.hist = []; live.cur = null; $('#liveRec').disabled = true;
+          m = null; live.hist = []; live.cur = null; 
           read.textContent = 'Incline para ver o topo e a frente, até à mesa'; dot.className = 'dot';
         }
       }
       if (m && isFinite(m.w) && isFinite(m.h) && m.w > 0 && m.h > 0) {
+        fr.m = m;
         live.hist.push(m); if (live.hist.length > 8) live.hist.shift();
         const keys = Object.keys(m), med = {};
         keys.forEach(k => { med[k] = median(live.hist.map(x => x[k])); });
@@ -1193,17 +1220,17 @@ function liveTick() {
             : auto.step === 'top'
               ? (fixedC ? 'L ' + f(med.w) + ' × A ' + f(med.h) : f(Math.max(med.w, med.h)) + ' × ' + f(Math.min(med.w, med.h)))
               : 'A ' + f(med.h)) + ' ' + cfg.unit;
-          dot.className = 'dot ok'; $('#liveRec').disabled = false;
+          dot.className = 'dot ok'; 
         } else {
-          live.cur = null; $('#liveRec').disabled = true; dot.className = 'dot wait';
-          read.textContent = live.unstable > 12 ? 'Leitura instável. Toque em Marcar cantos' : 'A ler. Mantenha o telemóvel parado';
+          live.cur = null;  dot.className = 'dot wait';
+          read.textContent = 'A ler. Pode tocar em Capturar e acertar os cantos';
         }
       }
     } else {
       live.hist = []; live.cur = null; live.unstable = (live.unstable || 0) + 1;
       if (res) { const lw = Math.max(2, w / 260); lctx.beginPath(); res.ref.forEach((p, i) => i ? lctx.lineTo(p.x, p.y) : lctx.moveTo(p.x, p.y)); lctx.closePath(); lctx.lineWidth = lw; lctx.strokeStyle = '#f2b705'; lctx.stroke(); }
-      read.textContent = res ? (live.unstable > 12 ? 'Não encontro a caixa. Toque em Marcar cantos' : 'Autocolante encontrado. A procurar a caixa') : 'A procurar o autocolante';
-      dot.className = 'dot'; $('#liveRec').disabled = true;
+      read.textContent = res ? 'Autocolante encontrado. Pode tocar em Capturar' : 'A procurar o autocolante';
+      dot.className = 'dot'; 
     }
   }
   const spent = performance.now() - t0;
@@ -1240,14 +1267,29 @@ function commitFace(w, h, method, fromLive, A) {
     setFace('top');
   }
 }
-$('#liveRec').addEventListener('click', () => { if (live && live.cur) commitFace(live.cur.w, live.cur.h, 'camara-auto', true, live.cur.A); });
+$('#liveRec').addEventListener('click', captureLive);
 $('#autoRec').addEventListener('click', () => { if (auto.res) commitFace(auto.res.w, auto.res.h, 'camara-marcada', false, auto.res.A); });
 $('#autoBack').addEventListener('click', () => { $('#autoWrap').classList.add('hidden'); auto.img = null; startLive(); });
-$('#liveAdjust').addEventListener('click', () => {
+function pickFrame() {
+  const now = performance.now(), fs = live.pool.filter(f => f.t && now - f.t < 2500);
+  const full = fs.filter(f => f.m);
+  if (full.length) {
+    // o fotograma com a leitura mais parecida com a mediana dos outros
+    const keys = Object.keys(full[0].m), med = {};
+    keys.forEach(k => { med[k] = median(full.map(f => f.m[k])); });
+    const dev = f => keys.reduce((a, k) => a + Math.abs(f.m[k] - med[k]) / med[k], 0);
+    return full.reduce((a, b) => dev(b) < dev(a) ? b : a);
+  }
+  const byT = fs.slice().sort((a, b) => b.t - a.t);
+  return byT.find(f => f.res && f.res.faceFound) || byT.find(f => f.res) || live.lastFr;
+}
+function captureLive() {
   if (!live || !live.off.width) return;
-  const snap = document.createElement('canvas'); snap.width = live.off.width; snap.height = live.off.height;
-  snap.getContext('2d').drawImage(live.off, 0, 0);
-  const res = live.last;
+  if (navigator.vibrate) navigator.vibrate(30);
+  const fr = pickFrame() || { c: live.off, res: live.last };
+  const snap = document.createElement('canvas'); snap.width = fr.c.width; snap.height = fr.c.height;
+  snap.getContext('2d').drawImage(fr.c, 0, 0);
+  const res = fr.res, wasAuto = !!fr.m;
   stopLive();
   ac.width = snap.width; ac.height = snap.height; auto.img = snap;
   const cx = ac.width / 2, cy = ac.height / 2, s0 = Math.min(ac.width, ac.height);
@@ -1256,10 +1298,11 @@ $('#liveAdjust').addEventListener('click', () => {
   auto.face = res ? res.face : box(s0 * 0.35, s0 * 0.28);
   initHandles(res, s0);
   $('#autoWrap').classList.remove('hidden');
-  $('#autoMsg').textContent = auto.bottom ? 'Azul: os 4 cantos do topo. Verde: os 2 cantos de baixo da frente, onde a caixa toca na mesa. Use a lupa para acertar' : 'Arraste os pontos azuis para os 4 cantos da face';
+  $('#autoMsg').textContent = (wasAuto ? 'Medida lida. Confirme que os pontos estão nos cantos e toque em Gravar. ' : 'Arraste os pontos para os cantos e toque em Gravar. ')
+    + (auto.bottom ? 'Amarelo: autocolante. Azul: os 4 cantos do topo. Verde: os 2 cantos de baixo da frente, onde a caixa toca na mesa' : 'Azul: os 4 cantos da face');
   applyAuto(); drawAuto();
   $('#autoWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
-});
+}
 $('#autoRef').addEventListener('change', () => { syncMarkUI(); store.set('mc_ref', $('#autoRef').value); if (live) live.hist = []; if (auto.img) runDetect(); });
 try { const sr = store.get('mc_ref', 'm100'); if (REFS[sr]) $('#autoRef').value = sr; } catch {}
 syncMarkUI();

@@ -1,5 +1,5 @@
 // Project - X: guarda a app e as bibliotecas para funcionar sem rede no armazém
-const CACHE = 'project-x-v5';
+const CACHE = 'project-x-v6';
 const SHELL = ['./', './index.html', './autocolantes.html', './autocolantes.pdf', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
