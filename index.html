@@ -1145,11 +1145,20 @@ function boxFromOcclusion(cv, img, gray, mat, sc, allowGrab) {
    a aresta vertical e o lado do topo ficam quase alinhados na silhueta, por isso a altura vem da aresta entre o topo e
    a frente (procurada dentro da silhueta) e a profundidade vem do ponto mais alto da silhueta a essa altura. */
 function refineFromSil(cv, gray, fg, sc, mat, hex) {
+  // A aresta de baixo pode ser qualquer um dos 2 lados que partem do canto mais baixo (frente ou lado visível):
+  // experimenta os dois e fica o paralelepípedo cuja silhueta encaixa melhor.
+  const N = hex.length;
   let b0 = 0; hex.forEach((p, i) => { if (p.y > hex[b0].y) b0 = i; });
-  // vizinho de baixo: o do lado com a aresta mais horizontal
-  const nb = [(b0 + 1) % 6, (b0 + 5) % 6].map(i => ({ i, sl: Math.abs((hex[i].y - hex[b0].y) / ((hex[i].x - hex[b0].x) || 1e-6)) })).sort((a, b) => a.sl - b.sl)[0];
-  if (nb.sl > 0.6) return null;
-  const P = toPlane(mat, hex[b0]), Q = toPlane(mat, hex[nb.i]), d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), C1 = d(P, Q);
+  let best = null;
+  for (const j of [(b0 + 1) % N, (b0 + N - 1) % N, (b0 + 2) % N, (b0 + N - 2) % N]) {
+    if (Math.abs((hex[j].y - hex[b0].y) / ((hex[j].x - hex[b0].x) || 1e-6)) > 1.5) continue;
+    let r0 = null; try { r0 = refineEdge(cv, gray, fg, sc, mat, toPlane(mat, hex[b0]), toPlane(mat, hex[j])); } catch (e) { console.error(e); }
+    if (r0 && (!best || r0.fit > best.fit)) best = r0;
+  }
+  return best;
+}
+function refineEdge(cv, gray, fg, sc, mat, P, Q) {
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), C1 = d(P, Q);
   if (!(C1 > 10)) return null;
   const c = mat.pose.cam; let n = { x: -(Q.y - P.y) / C1, y: (Q.x - P.x) / C1 };
   const mid = { x: (P.x + Q.x) / 2, y: (P.y + Q.y) / 2 };
@@ -1193,6 +1202,18 @@ function refineFromSil(cv, gray, fg, sc, mat, hex) {
   for (let A = Math.max(5, best.A * 0.6); A <= best.A * 1.45; A += Math.max(2, best.A * 0.02)) { const bd = bestD(A); if (bd.s >= best.s - 0.02) ridge.push({ A, D: bd.D, s: bd.s }); }
   small.delete(); cand.delete(); tmp.delete();
   let A = best.A, D = best.D;
+  // Pista geométrica: subindo na vertical a partir de cada canto de baixo, sai-se da silhueta no canto de cima
+  // (por cima dele a silhueta recolhe para o topo, que fica mais longe). O canto que sai primeiro dá a altura.
+  const upTo = (X, Y) => {
+    const a0 = px({ x: X.x, y: X.y, z: 0 }), b0 = px({ x: Y.x, y: Y.y, z: 0 }), L = Math.hypot(b0.x - a0.x, b0.y - a0.y) || 1;
+    const ix = (b0.x - a0.x) / L * 3, iy = (b0.y - a0.y) / L * 3;
+    let last = 0, miss = 0;
+    for (let z = 3; z < maxA; z += 1) { const q = px({ x: X.x, y: X.y, z }); if (inMask({ x: q.x + ix, y: q.y + iy })) { last = z; miss = 0; } else if (++miss > 4) break; }
+    return last;
+  };
+  const Ag = Math.min(upTo(P, Q), upTo(Q, P));
+  const nearR = ridge.length ? ridge.reduce((m, r0) => Math.abs(r0.A - Ag) < Math.abs(m.A - Ag) ? r0 : m) : null;
+  const agOk = Ag > 5 && nearR && Math.abs(nearR.A - Ag) < Math.max(6, Ag * 0.08);
   if (ridge.length > 1) {
     // gradiente perpendicular à aresta: as riscas diagonais e o texto não contam, só uma linha contínua nessa direção
     const blur = new cv.Mat(); cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
@@ -1213,10 +1234,14 @@ function refineFromSil(cv, gray, fg, sc, mat, hex) {
       const a = px({ x: P.x, y: P.y, z: r0.A }), b = px({ x: Q.x, y: Q.y, z: r0.A });
       const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
       let hit = 0, cnt = 0; for (let t = 0.1; t <= 0.9; t += 0.02) { hit += hitAt({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, nx, ny); cnt++; }
-      const e = hit / cnt; if (!be || e > be.e) be = { e, r0 };
+      r0.e = hit / cnt; if (!be || r0.e > be.e) be = { e: r0.e, r0 };
     }
+    // várias linhas paralelas fortes (fita, texto): fica a mais próxima da pista geométrica
+    const strong = ridge.filter(r0 => r0.e >= 0.6);
+    if (strong.length && agOk) be = { e: 1, r0: strong.reduce((m, r0) => Math.abs(r0.A - Ag) < Math.abs(m.A - Ag) ? r0 : m) };
     gx.delete(); gy.delete(); inner.delete();
     if (be && be.e >= 0.6) { A = be.r0.A; D = be.r0.D; }
+    else if (agOk) { A = Ag; D = nearR.D; }
   }
   const foot = [P, Q, { x: Q.x + n.x * D, y: Q.y + n.y * D }, { x: P.x + n.x * D, y: P.y + n.y * D }];
   const face = orderQuad(foot.map(X => proj3(mat, { x: X.x, y: X.y, z: A })));
@@ -1388,11 +1413,16 @@ function hexFromMask(cv, fg, s2, pick) {
     if (cv.pointPolygonTest(c, new cv.Point(pick.x, pick.y), false) >= 0 && cv.contourArea(c) > tot * 0.004) {
       const hull = new cv.Mat(); cv.convexHull(c, hull, false, true);
       const peri = cv.arcLength(hull, true);
-      for (let e = 0.01; e <= 0.06 && !hex; e += 0.005) {
+      // de preferência 6 vértices; uma silhueta irregular pode saltar de 7 para 5, por isso aceita 5 a 8
+      const pref = n => n === 6 ? 0 : n === 7 ? 1 : n === 5 ? 2 : n === 8 ? 3 : 9;
+      let bestAp = null;
+      for (let e = 0.005; e <= 0.08; e += 0.0025) {
         const ap = new cv.Mat(); cv.approxPolyDP(hull, ap, e * peri, true);
-        if (ap.rows === 6) { hex = []; for (let j = 0; j < 6; j++) hex.push({ x: ap.data32S[j * 2] / s2, y: ap.data32S[j * 2 + 1] / s2 }); }
-        const n = ap.rows; ap.delete(); if (n < 6) break;
+        const n = ap.rows;
+        if (pref(n) < 9 && (!bestAp || pref(n) < bestAp.p)) { bestAp = { p: pref(n), pts: [] }; for (let j = 0; j < n; j++) bestAp.pts.push({ x: ap.data32S[j * 2] / s2, y: ap.data32S[j * 2 + 1] / s2 }); }
+        ap.delete(); if (n < 5 || (bestAp && bestAp.p === 0)) break;
       }
+      if (bestAp) hex = bestAp.pts;
       hull.delete();
     }
     c.delete();
@@ -1437,6 +1467,7 @@ function silhouetteTry(cv, img, mat, sc, seed, seedFn, pick, postFn) {
   return boxFromHex(mat, hex);
 }
 function boxFromHex(mat, hex) {
+  if (!hex || hex.length !== 6) return null;
   // O vértice mais baixo da imagem é um canto de baixo (o mais perto da câmara)
   let b0 = 0; hex.forEach((p, i) => { if (p.y > hex[b0].y) b0 = i; });
   const vert = i => { const X = toPlane(mat, hex[i]), a = proj3(mat, { x: X.x, y: X.y, z: 0 }), b = proj3(mat, { x: X.x, y: X.y, z: 100 }); const L = Math.hypot(b.x - a.x, b.y - a.y); return { x: (b.x - a.x) / L, y: (b.y - a.y) / L }; };
