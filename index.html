@@ -280,7 +280,7 @@
         <button class="btn dark" id="liveStart"><i data-i="camera"></i>Abrir câmara</button>
       </div>
       <input type="file" id="autoInput" accept="image/*" capture="environment" class="hidden">
-      <button class="btn quiet sm" id="autoPhoto" style="margin-top:4px">Usar uma foto em vez da câmara</button>
+      <button class="btn quiet sm" id="autoPhoto" style="margin-top:4px">Tirar foto (mais nítida que o vídeo)</button>
       <p class="hint" id="autoMsg"></p>
       <div id="autoWrap" class="hidden" style="margin-top:12px">
         <canvas id="autoCanvas"></canvas>
@@ -1159,7 +1159,7 @@ function blobFromOcc(cv, occ, vis, Vw, win, w, h) {
   const blob = cv.Mat.zeros(h, w, cv.CV_8UC1); cv.drawContours(blob, cs, bi, new cv.Scalar(255), -1);
   const mo = cv.moments(cs.get(bi)); cs.delete(); occ.delete();
   // quase todo o papel "tapado" = os pontos não se leem (longe, desfocado, pouca luz), não é o artigo
-  if (ba > cv.countNonZero(Vw) * 0.6 && cv.countNonZero(vis) < ba * 0.4) { blob.delete(); Vw.delete(); vis.delete(); return { tooFar: true }; }
+  if (ba > cv.countNonZero(Vw) * 0.4 && cv.countNonZero(vis) < ba * 0.4) { blob.delete(); Vw.delete(); vis.delete(); return { tooFar: true }; }
   // a mancha toca a borda da zona com padrão? Então parte do artigo está fora do papel (normalmente o topo)
   const inv = new cv.Mat(); cv.bitwise_not(Vw, inv);
   const k9 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(Math.round(win / 2) * 2 + 1, Math.round(win / 2) * 2 + 1)); cv.dilate(inv, inv, k9); k9.delete();
@@ -1932,7 +1932,7 @@ function liveTick() {
       const outline = q => { lctx.beginPath(); q.forEach((p, i) => i ? lctx.lineTo(p.x, p.y) : lctx.moveTo(p.x, p.y)); lctx.closePath(); lctx.lineWidth = lw; lctx.strokeStyle = '#f2b705'; lctx.stroke(); };
       if (res) { if (res.mat) res.mat.quads.forEach(outline); else outline(res.ref); }
       read.textContent = isMat($('#autoRef').value)
-        ? (!res ? 'A procurar o tapete' : !res.mat.H ? 'Só vejo 1 marca do tapete. Recue um pouco' : res.mat.weak ? 'Mostre as duas filas de marcas do tapete' : res.tooFar ? 'Aproxime-se um pouco do tapete' : res.item ? 'Artigo encontrado. Toque em Capturar' : res.mat.v2 ? 'Tapete encontrado. Pouse o artigo em cima dele' : 'Tapete encontrado. Ponha a mira no topo da caixa')
+        ? (!res ? 'A procurar o tapete' : !res.mat.H ? 'Só vejo 1 marca do tapete. Recue um pouco' : res.mat.weak ? 'Mostre as duas filas de marcas do tapete' : res.tooFar ? 'Os pontos não se leem: aproxime-se ou use Tirar foto' : res.item ? 'Artigo encontrado. Toque em Capturar' : res.mat.v2 ? 'Tapete encontrado. Pouse o artigo em cima dele' : 'Tapete encontrado. Ponha a mira no topo da caixa')
         : res ? 'Autocolante encontrado. Pode tocar em Capturar' : 'A procurar o autocolante';
       dot.className = 'dot'; 
     }
@@ -2007,7 +2007,7 @@ function captureLive() {
   if (isMat($('#autoRef').value)) auto.ref = [];
   initHandles(res, s0);
   $('#autoWrap').classList.remove('hidden');
-  $('#autoMsg').textContent = (wasAuto ? 'Medida lida. Confirme que os pontos estão nos cantos e toque em Gravar. ' : 'Arraste os pontos para os cantos e toque em Gravar. ')
+  $('#autoMsg').textContent = (res && res.tooFar && !wasAuto ? 'Os pontos do tapete não se leem nesta imagem (longe ou desfocada). Aproxime-se ou use Tirar foto. ' : '') + (wasAuto ? 'Medida lida. Confirme que os pontos estão nos cantos e toque em Gravar. ' : 'Arraste os pontos para os cantos e toque em Gravar. ')
     + (auto.bottom ? (auto.mat ? 'Azul: os 4 cantos do topo.' : 'Amarelo: autocolante. Azul: os 4 cantos do topo.') + ' Verde: os 2 cantos de baixo da frente, onde a caixa toca na mesa' : 'Azul: os 4 cantos da face');
   applyAuto(); drawAuto();
   $('#autoWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2043,7 +2043,7 @@ async function runDetect() {
   if (isMat($('#autoRef').value)) {
     const cx = ac.width / 2, cy = ac.height / 2, s = Math.min(ac.width, ac.height);
     auto.ref = []; auto.face = res && res.face ? res.face : [{ x: cx - s * 0.3, y: cy - s * 0.2 }, { x: cx + s * 0.3, y: cy - s * 0.2 }, { x: cx + s * 0.3, y: cy + s * 0.1 }, { x: cx - s * 0.3, y: cy + s * 0.1 }];
-    msg.textContent = !auto.mat ? 'Não encontrei o tapete. Tem de se ver pelo menos 2 marcas' : res.faceFound ? 'Caixa detetada. Confirme os cantos e ajuste se for preciso' : 'Encontrei o tapete, mas não a caixa. Arraste os pontos para os cantos';
+    msg.textContent = res && res.tooFar ? 'Os pontos do tapete não se leem nesta foto. Tire-a mais perto, com o artigo e as marcas à volta' : !auto.mat ? 'Não encontrei o tapete. Tem de se ver pelo menos 2 marcas' : res.faceFound ? 'Caixa detetada. Confirme os cantos e ajuste se for preciso' : 'Encontrei o tapete, mas não a caixa. Arraste os pontos para os cantos';
   } else if (!res) {
     const cx = ac.width / 2, cy = ac.height / 2, s = Math.min(ac.width, ac.height);
     const box = (w, h) => [{ x: cx - w, y: cy - h }, { x: cx + w, y: cy - h }, { x: cx + w, y: cy + h }, { x: cx - w, y: cy + h }];
