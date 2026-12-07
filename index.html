@@ -290,6 +290,11 @@
           <button class="btn quiet" id="autoBack" style="flex:0 0 auto"><i data-i="camera"></i>Voltar à câmara</button>
           <button class="btn accent" id="autoRec"><i data-i="save"></i><span id="autoRecTx">Gravar C × L</span></button>
         </div>
+        <div id="topRow" class="hidden" style="margin-top:8px">
+          <button class="btn dark" id="autoTop" style="width:100%"><i data-i="camera"></i>Tirar 2.ª foto, de cima</button>
+          <p class="hint" style="margin-top:4px">Sem mexer no artigo nem no tapete, fotografe de cima para baixo, com o artigo e algumas marcas à volta. A app cruza as duas fotos e acerta a altura e a profundidade</p>
+          <input type="file" id="topInput" accept="image/*" capture="environment" class="hidden">
+        </div>
       </div>
     </div>
 
@@ -1199,11 +1204,54 @@ function snapBlob(cv, img, mat, sc, ob, done) {
   });
   if (core) core.delete(); if (near) near.delete();
 }
+/* Silhueta reduzida (~320 px) guardada como bytes, para cruzar com a de outra foto */
+function silExport(cv, m, sc) {
+  const k = Math.min(1, 320 / Math.max(m.cols, m.rows)), w = Math.max(8, Math.round(m.cols * k)), h = Math.max(8, Math.round(m.rows * k));
+  const sm = new cv.Mat(); cv.resize(m, sm, new cv.Size(w, h), 0, 0, cv.INTER_AREA); cv.threshold(sm, sm, 127, 255, cv.THRESH_BINARY);
+  const out = { data: new Uint8Array(sm.data), w, h, s: sc * k }; sm.delete(); return out;
+}
+/* Duas fotos do mesmo artigo no mesmo tapete: o paralelepípedo (aresta P–Q da 1.ª foto) cuja silhueta encaixa nas duas */
+function fuseViews(cv, v1, v2) {
+  // a aresta de baixo da 1.ª foto pode ser a da frente ou a do lado: fica a que encaixa melhor nas duas
+  let out = null;
+  for (const cub of (v1.cands && v1.cands.length ? v1.cands : [v1.cub])) { const r = fuseCub(cv, v1, v2, cub); if (r && (!out || r.fit > out.fit)) out = r; }
+  return out;
+}
+function fuseCub(cv, v1, v2, cub) {
+  const { P, Q, n } = cub, C1 = Math.hypot(Q.x - P.x, Q.y - P.y);
+  const mk = v => {
+    const obs = cv.matFromArray(v.sil.h, v.sil.w, cv.CV_8UC1, Array.from(v.sil.data));
+    return { v, obs, obsN: cv.countNonZero(obs), cand: cv.Mat.zeros(v.sil.h, v.sil.w, cv.CV_8UC1), tmp: new cv.Mat() };
+  };
+  const V = [mk(v1), mk(v2)];
+  const iou = (W, A, D) => {
+    const pts = [];
+    for (const X of [P, Q, { x: Q.x + n.x * D, y: Q.y + n.y * D }, { x: P.x + n.x * D, y: P.y + n.y * D }]) for (const z of [0, A]) {
+      const q = proj3(W.v.mat, { x: X.x, y: X.y, z }); if (!isFinite(q.x) || !isFinite(q.y)) return -1; pts.push(Math.round(q.x * W.v.sil.s), Math.round(q.y * W.v.sil.s));
+    }
+    const pm = cv.matFromArray(8, 1, cv.CV_32SC2, pts), hull = new cv.Mat(); cv.convexHull(pm, hull, false, true); pm.delete();
+    W.cand.setTo(new cv.Scalar(0)); cv.fillConvexPoly(W.cand, hull, new cv.Scalar(255)); hull.delete();
+    const cn = cv.countNonZero(W.cand); cv.bitwise_and(W.cand, W.obs, W.tmp); const inter = cv.countNonZero(W.tmp);
+    return inter / (cn + W.obsN - inter);
+  };
+  const score = (A, D) => { const a = iou(V[0], A, D), b = iou(V[1], A, D); return a < 0 || b < 0 ? -1 : a + b; };
+  const maxA = Math.min(1500, v1.mat.pose.cam.z * 0.9, v2.mat.pose.cam.z * 0.9), maxD = Math.min(1500, C1 * 6);
+  let best = { s: -1, A: 0, D: 0 };
+  try {
+    for (let A = 10; A <= maxA; A += 20) for (let D = 10; D <= maxD; D += 20) { const v = score(A, D); if (v > best.s) best = { s: v, A, D }; }
+    for (const st of [6, 2, 1]) {
+      const b0 = { ...best };
+      for (let A = Math.max(3, b0.A - st * 4); A <= b0.A + st * 4; A += st) for (let D = Math.max(3, b0.D - st * 4); D <= b0.D + st * 4; D += st) { const v = score(A, D); if (v > best.s) best = { s: v, A, D }; }
+    }
+  } finally { V.forEach(W => { W.obs.delete(); W.cand.delete(); W.tmp.delete(); }); }
+  if (best.s < 1.2) return null;
+  return Object.assign(cuboidRes(v1.mat, P, Q, n, best.A, best.D), { fit: best.s / 2, faceFound: true });
+}
 /* Do padrão tapado à caixa: com a silhueta toda sobre o papel, usa-a diretamente; senão completa-a com GrabCut */
 function boxFromOcclusion(cv, img, gray, mat, sc, allowGrab) {
   const ob = occludedBlob(cv, gray, mat, sc);
   if (!ob || ob.tooFar) return ob;
-  let res = null, finalMask = null;
+  let res = null, finalMask = null, sil = null;
   try {
     if (!ob.touch) {
       finalMask = ob.blob.clone();
@@ -1231,11 +1279,12 @@ function boxFromOcclusion(cv, img, gray, mat, sc, allowGrab) {
     if (finalMask) {
       const k5 = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5));
       cv.morphologyEx(finalMask, finalMask, cv.MORPH_OPEN, k5); cv.morphologyEx(finalMask, finalMask, cv.MORPH_CLOSE, k5); k5.delete();
+      sil = silExport(cv, finalMask, sc);
       const hex = hexFromMask(cv, finalMask, sc, ob.pick);
       if (hex) { try { res = refineFromSil(cv, gray, finalMask, sc, mat, hex); } catch (e) { console.error(e); } if (!res) res = boxFromHex(mat, hex); }
     }
   } finally { ob.blob.delete(); ob.vis.delete(); ob.valid.delete(); if (ob.holes) ob.holes.delete(); if (finalMask) finalMask.delete(); }
-  return res ? Object.assign(res, { occ: true }) : { found: true, touch: ob.touch };
+  return res ? Object.assign(res, { occ: true, sil }) : { found: true, touch: ob.touch, sil };
 }
 /* Silhueta + aresta interior. Os cantos de baixo da frente vêm da silhueta sobre o papel (exatos). Numa vista de frente,
    a aresta vertical e o lado do topo ficam quase alinhados na silhueta, por isso a altura vem da aresta entre o topo e
@@ -1245,12 +1294,14 @@ function refineFromSil(cv, gray, fg, sc, mat, hex) {
   // experimenta os dois e fica o paralelepípedo cuja silhueta encaixa melhor.
   const N = hex.length;
   let b0 = 0; hex.forEach((p, i) => { if (p.y > hex[b0].y) b0 = i; });
-  let best = null;
+  let best = null; const cands = [];
   for (const j of [(b0 + 1) % N, (b0 + N - 1) % N, (b0 + 2) % N, (b0 + N - 2) % N]) {
     if (Math.abs((hex[j].y - hex[b0].y) / ((hex[j].x - hex[b0].x) || 1e-6)) > 1.5) continue;
     let r0 = null; try { r0 = refineEdge(cv, gray, fg, sc, mat, toPlane(mat, hex[b0]), toPlane(mat, hex[j])); } catch (e) { console.error(e); }
+    if (r0) cands.push(r0.cub);
     if (r0 && (!best || r0.fit > best.fit)) best = r0;
   }
+  if (best) best.cands = cands;
   return best;
 }
 function refineEdge(cv, gray, fg, sc, mat, P, Q) {
@@ -1339,11 +1390,16 @@ function refineEdge(cv, gray, fg, sc, mat, P, Q) {
     if (be && be.e >= 0.6) { A = be.r0.A; D = be.r0.D; }
     else if (agOk) { A = Ag; D = nearR.D; }
   }
+  return Object.assign(cuboidRes(mat, P, Q, n, A, D), { fit: best.s });
+}
+/* Paralelepípedo assente na mesa (aresta de baixo P–Q, profundidade D na direção n, altura A) → cantos para a imagem */
+function cuboidRes(mat, P, Q, n, A, D) {
+  const C1 = Math.hypot(Q.x - P.x, Q.y - P.y);
   const foot = [P, Q, { x: Q.x + n.x * D, y: Q.y + n.y * D }, { x: P.x + n.x * D, y: P.y + n.y * D }];
   const face = orderQuad(foot.map(X => proj3(mat, { x: X.x, y: X.y, z: A })));
   let fi = 0, fy = -1e9; for (let i = 0; i < 4; i++) { const yy = (face[i].y + face[(i + 1) % 4].y) / 2; if (yy > fy) { fy = yy; fi = i; } }
   const downOf = T => { const X = atHeight(mat, toPlane(mat, T), A); return proj3(mat, { x: X.x, y: X.y, z: 0 }); };
-  return { face, size: { w: C1, h: D, A }, fit: best.s, height: { A, score: best.s, bottom: [downOf(face[fi]), downOf(face[(fi + 1) % 4])], topFront: [face[fi], face[(fi + 1) % 4]] } };
+  return { face, size: { w: C1, h: D, A }, cub: { P, Q, n, A, D }, height: { A, score: 1, bottom: [downOf(face[fi]), downOf(face[(fi + 1) % 4])], topFront: [face[fi], face[(fi + 1) % 4]] } };
 }
 /* Posição da câmara em relação à mesa, a partir da homografia mesa (mm) → imagem (px) */
 function planePose(H, W, Hh) {
@@ -1421,9 +1477,9 @@ function detectMat(cv, srcCanvas, refKey, opts) {
   if (mat.weak) { gray.delete(); img.delete(); return empty; }
   if (mat.v2 && !(opts && opts.section) && opts && opts.height) {
     let ob = null; try { ob = boxFromOcclusion(cv, img, gray, mat, sc, opts.silhouette !== false); } catch (e) { console.error(e); }
-    if (ob && ob.face) { gray.delete(); img.delete(); return { ref: [], mat, face: ob.face, faceFound: true, height: ob.height, size: ob.size, sil: true }; }
+    if (ob && ob.face) { gray.delete(); img.delete(); return { ref: [], mat, face: ob.face, faceFound: true, height: ob.height, size: ob.size, sil: true, cub: ob.cub, cands: ob.cands, silv: ob.sil }; }
     if (ob && ob.tooFar) { gray.delete(); img.delete(); return Object.assign(empty, { tooFar: true }); }
-    if (ob && ob.found) { gray.delete(); img.delete(); return Object.assign(empty, { item: true }); }
+    if (ob && ob.found) { gray.delete(); img.delete(); return Object.assign(empty, { item: true, silv: ob.sil }); }
     // no tapete de pontos não se usa a mira: dava contornos errados (o tapete e a frente juntos)
     gray.delete(); img.delete(); return empty;
   }
@@ -1973,7 +2029,7 @@ function commitFace(w, h, method, fromLive, A) {
 }
 $('#liveRec').addEventListener('click', captureLive);
 $('#autoRec').addEventListener('click', () => { if (auto.res) commitFace(auto.res.w, auto.res.h, 'camara-marcada', false, auto.res.A); });
-$('#autoBack').addEventListener('click', () => { $('#autoWrap').classList.add('hidden'); auto.img = null; startLive(); });
+$('#autoBack').addEventListener('click', () => { $('#autoWrap').classList.add('hidden'); $('#topRow').classList.add('hidden'); auto.v1 = null; auto.img = null; startLive(); });
 function pickFrame() {
   const now = performance.now(), fs = live.pool.filter(f => f.t && now - f.t < 2500);
   const full = fs.filter(f => f.m);
@@ -2009,7 +2065,7 @@ function captureLive() {
   $('#autoWrap').classList.remove('hidden');
   $('#autoMsg').textContent = (res && res.tooFar && !wasAuto ? 'Os pontos do tapete não se leem nesta imagem (longe ou desfocada). Aproxime-se ou use Tirar foto. ' : '') + (wasAuto ? 'Medida lida. Confirme que os pontos estão nos cantos e toque em Gravar. ' : 'Arraste os pontos para os cantos e toque em Gravar. ')
     + (auto.bottom ? (auto.mat ? 'Azul: os 4 cantos do topo.' : 'Amarelo: autocolante. Azul: os 4 cantos do topo.') + ' Verde: os 2 cantos de baixo da frente, onde a caixa toca na mesa' : 'Azul: os 4 cantos da face');
-  applyAuto(); drawAuto();
+  applyAuto(); drawAuto(); noteFront(res);
   $('#autoWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 $('#autoRef').addEventListener('change', () => { syncMarkUI(); store.set('mc_ref2', $('#autoRef').value); if (live) live.hist = []; if (auto.img) runDetect(); });
@@ -2054,8 +2110,39 @@ async function runDetect() {
     msg.textContent = res.faceFound ? 'Caixa detetada. Confirme os cantos e ajuste se for preciso' : 'Encontrei o autocolante, mas não a caixa. Arraste os pontos para os cantos';
   }
   initHandles(res, Math.min(ac.width, ac.height));
-  drawAuto(); applyAuto();
+  drawAuto(); applyAuto(); noteFront(res);
 }
+/* Modo de 2 fotos: a 1.ª (de frente) dá a aresta de baixo e a silhueta; a 2.ª (de cima) acerta altura e profundidade */
+function noteFront(res) {
+  auto.v1 = null;
+  if (isMat($('#autoRef').value) && res && res.cub && res.silv && res.mat && res.mat.pose && auto.step === 'all' && !fixedC)
+    auto.v1 = { mat: res.mat, cub: res.cub, cands: res.cands, sil: res.silv };
+  $('#topRow').classList.toggle('hidden', !auto.v1);
+  if (auto.v1) $('#autoMsg').textContent = '1.ª foto lida (medida provisória). Agora tire a 2.ª foto, de cima, para acertar a altura e a profundidade. Também pode gravar já';
+}
+$('#autoTop').addEventListener('click', () => $('#topInput').click());
+$('#topInput').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f || !auto.v1) return; e.target.value = '';
+  const im = new Image(), msg = $('#autoMsg');
+  im.onload = async () => {
+    msg.textContent = 'A cruzar as duas fotos';
+    let cv; try { cv = (await loadCV()).cv; } catch (err) { msg.textContent = err.message; return; }
+    await new Promise(r => setTimeout(r, 30));
+    const k = Math.min(1, 1600 / Math.max(im.width, im.height)), off = document.createElement('canvas');
+    off.width = Math.round(im.width * k); off.height = Math.round(im.height * k); off.getContext('2d').drawImage(im, 0, 0, off.width, off.height);
+    let r2 = null; try { r2 = detectFace(cv, off, $('#autoRef').value, { height: true }); } catch (err) { console.error(err); }
+    if (!r2 || !r2.mat || !r2.mat.H || !r2.mat.pose) { msg.textContent = 'Na foto de cima não encontrei o tapete. Tem de se ver pelo menos 2 marcas'; return; }
+    if (r2.tooFar) { msg.textContent = 'Os pontos do tapete não se leem na foto de cima. Tire-a mais perto'; return; }
+    if (!r2.silv) { msg.textContent = 'Na foto de cima não encontrei o artigo sobre o tapete. Tente de novo, com o artigo inteiro na foto'; return; }
+    let fz = null; try { fz = fuseViews(cv, auto.v1, { mat: r2.mat, sil: r2.silv }); } catch (err) { console.error(err); }
+    if (!fz) { msg.textContent = 'As duas fotos não batem certo (o artigo ou o tapete mexeu?). Confirme os cantos à mão ou repita'; return; }
+    fz.mat = auto.v1.mat; auto.face = fz.face; initHandles(fz, Math.min(ac.width, ac.height));
+    applyAuto(); drawAuto();
+    $('#topRow').classList.add('hidden');
+    msg.textContent = 'Medida com 2 fotos. Confirme os cantos e toque em Gravar';
+  };
+  im.src = URL.createObjectURL(f);
+});
 function drawAuto() {
   if (!auto.img) return;
   actx.drawImage(auto.img, 0, 0, ac.width, ac.height);
@@ -2155,7 +2242,7 @@ ac.addEventListener('pointermove', e => {
 });
 const endDrag = () => { if (auto.drag) { auto.drag = null; applyAuto(); drawAuto(); } };
 ac.addEventListener('pointerup', endDrag); ac.addEventListener('pointercancel', endDrag);
-window.__autoTest = { detectFace, faceSizeMM, loadCV, orderQuad, poseFromTop, matMeasure };
+window.__autoTest = { detectFace, faceSizeMM, loadCV, orderQuad, poseFromTop, matMeasure, fuseViews };
 
 /* ---------- Medição AR (WebXR hit-test) ---------- */
 const AR_STEPS = [
