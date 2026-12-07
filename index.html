@@ -1119,7 +1119,8 @@ function sheetOcc(cv, gray, mat, sc) {
   // tamanho da janela: ~2 espaçamentos do padrão, em píxeis, no centro do tapete
   const c0 = applyH(mat.H, { x: M.w / 2 * mat.k, y: M.h / 2 * mat.k }), c1 = applyH(mat.H, { x: (M.w / 2 + M.dot.sp) * mat.k, y: M.h / 2 * mat.k });
   const spPx = Math.hypot(c1.x - c0.x, c1.y - c0.y) * sc;
-  if (spPx < 3.5) { Ew.delete(); Vw.delete(); return { tooFar: true }; }
+  // os pontos têm de ter píxeis suficientes na imagem original (não só na reduzida): senão a câmara não os distingue
+  if (spPx < 3.5 || spPx / sc < 6.5) { Ew.delete(); Vw.delete(); return { tooFar: true }; }
   const win = Math.max(7, Math.round(spPx * 2.2) | 1), ks = new cv.Size(win, win);
   const G = new cv.Mat(), E = new cv.Mat();
   gray.convertTo(G, cv.CV_32F); Ew.convertTo(E, cv.CV_32F); Ew.delete();
@@ -1157,6 +1158,8 @@ function blobFromOcc(cv, occ, vis, Vw, win, w, h) {
   if (bi < 0) { cs.delete(); occ.delete(); Vw.delete(); vis.delete(); return null; }
   const blob = cv.Mat.zeros(h, w, cv.CV_8UC1); cv.drawContours(blob, cs, bi, new cv.Scalar(255), -1);
   const mo = cv.moments(cs.get(bi)); cs.delete(); occ.delete();
+  // quase todo o papel "tapado" = os pontos não se leem (longe, desfocado, pouca luz), não é o artigo
+  if (ba > cv.countNonZero(Vw) * 0.6 && cv.countNonZero(vis) < ba * 0.4) { blob.delete(); Vw.delete(); vis.delete(); return { tooFar: true }; }
   // a mancha toca a borda da zona com padrão? Então parte do artigo está fora do papel (normalmente o topo)
   const inv = new cv.Mat(); cv.bitwise_not(Vw, inv);
   const k9 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(Math.round(win / 2) * 2 + 1, Math.round(win / 2) * 2 + 1)); cv.dilate(inv, inv, k9); k9.delete();
@@ -1421,6 +1424,8 @@ function detectMat(cv, srcCanvas, refKey, opts) {
     if (ob && ob.face) { gray.delete(); img.delete(); return { ref: [], mat, face: ob.face, faceFound: true, height: ob.height, size: ob.size, sil: true }; }
     if (ob && ob.tooFar) { gray.delete(); img.delete(); return Object.assign(empty, { tooFar: true }); }
     if (ob && ob.found) { gray.delete(); img.delete(); return Object.assign(empty, { item: true }); }
+    // no tapete de pontos não se usa a mira: dava contornos errados (o tapete e a frente juntos)
+    gray.delete(); img.delete(); return empty;
   }
   // Arestas (como no autocolante)
   const blur = new cv.Mat(); cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
@@ -1839,7 +1844,7 @@ async function startLive() {
   let cv;
   try { cv = (await loadCV()).cv; } catch (err) { msg.textContent = err.message; return; }
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
   catch (err) { msg.textContent = 'Sem acesso à câmara (' + (err.name || err) + '). Confirme a permissão e que a app está em HTTPS'; return; }
   lv.srcObject = stream; await lv.play().catch(() => {});
   live = { cv, stream, hist: [], cur: null, timer: null, off: document.createElement('canvas'), pi: 0, pool: Array.from({ length: 8 }, () => ({ c: document.createElement('canvas'), res: null, m: null, t: 0 })) };
