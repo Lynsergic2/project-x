@@ -2175,6 +2175,8 @@ function drawAuto() {
 }
 /* Pontos iniciais para marcar à mão: se a caixa não foi detetada, parte de um retângulo à volta do autocolante */
 function initHandles(res, s0) {
+  // sem caixa encontrada, os cantos são só um exemplo: não mostrar medidas até o utilizador os mexer
+  auto.placeholder = isMat($('#autoRef').value) && !(res && res.faceFound);
   if (res && !res.faceFound && res.mat) {
     if (!res.face) { const cx = ac.width / 2, cy = ac.height / 2; auto.face = [{ x: cx - s0 * 0.3, y: cy - s0 * 0.2 }, { x: cx + s0 * 0.3, y: cy - s0 * 0.2 }, { x: cx + s0 * 0.3, y: cy + s0 * 0.1 }, { x: cx - s0 * 0.3, y: cy + s0 * 0.1 }]; }
   } else if (res && !res.faceFound) {
@@ -2194,6 +2196,7 @@ function applyAuto() {
     const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
     auto.pose = null; auto.res = null;
     if (!auto.mat) { $('#autoRes').textContent = 'Tapete não encontrado nesta imagem. Volte à câmara e enquadre pelo menos 2 marcas'; return; }
+    if (auto.placeholder) { $('#autoRes').textContent = 'Sem medida: a app não encontrou a caixa nesta imagem. Tire outra foto ou arraste os pontos para os cantos'; return; }
     const mm = matMeasure(auto.mat, auto.face, auto.bottom, !!fixedC);
     if (!mm || !isFinite(mm.w) || !isFinite(mm.h) || mm.w <= 0 || mm.h <= 0) { $('#autoRes').textContent = 'Cantos inválidos'; return; }
     auto.pose = { front: mm.front, fq: mm.fq }; if (mm.bottom) auto.bottom = mm.bottom;
@@ -2237,6 +2240,7 @@ ac.addEventListener('pointerdown', e => {
 ac.addEventListener('pointermove', e => {
   if (!auto.drag) return;
   const p = acPoint(e);
+  auto.placeholder = false;
   auto[auto.drag.key][auto.drag.i] = { x: Math.max(0, Math.min(ac.width, p.x)), y: Math.max(0, Math.min(ac.height, p.y)) };
   applyAuto(); drawAuto();
 });
