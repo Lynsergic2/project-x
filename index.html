@@ -155,6 +155,35 @@
   #photoCanvas { width:100%; border-radius:8px; touch-action:none; background:#222; display:block; }
   .sub { margin-top:16px; padding-top:16px; border-top:1px solid var(--line); }
 
+  /* Ajuda: um "i" abre a explicação numa folha por baixo, em vez de texto sempre visível */
+  .info { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; margin:-6px -6px -6px 0; padding:0; border:0; border-radius:50%; background:none; color:var(--tx3); cursor:pointer; transition:background-color .15s var(--ease), color .15s var(--ease); vertical-align:middle; }
+  .info:hover, .info:focus-visible { background:var(--raised); color:var(--tx); outline:none; }
+  .info svg.i { width:18px; height:18px; }
+  .card-h { align-items:center; }
+  .card-h .tail { display:flex; align-items:center; gap:4px; }
+  label .info, .lbl .info { width:24px; height:24px; margin:-2px 0; }
+  .sheet-bg { position:fixed; inset:0; background:rgba(23,23,23,.32); z-index:60; opacity:0; pointer-events:none; transition:opacity .2s var(--ease); }
+  .sheet { position:fixed; left:0; right:0; bottom:0; z-index:61; max-height:80vh; overflow:auto; background:var(--card); border-radius:16px 16px 0 0; padding:8px 20px calc(20px + env(safe-area-inset-bottom)); transform:translateY(16px); opacity:0; pointer-events:none; transition:opacity .2s var(--ease), transform .2s var(--ease); }
+  @media (min-width:640px) { .sheet { left:50%; right:auto; bottom:auto; top:50%; width:440px; border-radius:16px; padding:8px 24px 24px; transform:translate(-50%,-46%); } }
+  .sheet.open, .sheet-bg.open { opacity:1; pointer-events:auto; }
+  .sheet.open { transform:translateY(0); }
+  @media (min-width:640px) { .sheet.open { transform:translate(-50%,-50%); } }
+  .sheet .grab { width:36px; height:4px; border-radius:2px; background:var(--line-strong); margin:4px auto 12px; }
+  @media (min-width:640px) { .sheet .grab { display:none; } }
+  .sheet-h { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:8px 0 12px; }
+  .sheet-h h3 { margin:0; font-size:17px; line-height:24px; font-weight:600; }
+  .sheet-h button { width:36px; height:36px; border:0; border-radius:50%; background:var(--raised); color:var(--tx2); display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .sheet-b { font-size:15px; line-height:22px; color:var(--tx2); }
+  .sheet-b p { margin:0 0 12px; }
+  .sheet-b b { font-weight:500; color:var(--tx); }
+  .sheet-b ol { margin:0 0 12px; padding:0; list-style:none; counter-reset:st; }
+  .sheet-b ol li { position:relative; padding:0 0 12px 40px; counter-increment:st; min-height:28px; }
+  .sheet-b ol li::before { content:counter(st); position:absolute; left:0; top:-2px; width:28px; height:28px; border-radius:50%; background:var(--raised); color:var(--tx); font-family:var(--mono); font-size:13px; line-height:28px; text-align:center; }
+  .sheet-b code { font-size:13px; }
+  .btns:has(> .info) { align-items:center; }
+  .legend .info { margin-left:auto; }
+  .status { display:flex; align-items:flex-start; gap:8px; margin:8px 0 0; font-size:14px; line-height:20px; color:var(--tx2); }
+  .status:empty { display:none; }
   .actions { display:flex; gap:8px; margin-top:16px; }
   .actions .btn.accent { flex:1; }
   @media (min-width:900px) { .actions { justify-content:flex-end; } .actions .btn.accent { flex:0 0 auto; min-width:220px; } }
@@ -222,8 +251,8 @@
   </div>
 
   <div class="card">
-    <div class="card-h"><h2>Medidas</h2><span class="meta">C × L × A em <span class="uLbl">cm</span></span></div>
-    <span class="lbl">Comprimento</span>
+    <div class="card-h"><h2>Medidas</h2><span class="tail"><span class="meta">C × L × A em <span class="uLbl">cm</span></span><button class="info" type="button" data-info="medir" aria-label="Como funciona"><i data-i="info"></i></button></span></div>
+    <span class="lbl"><span>Comprimento</span><button class="info" type="button" data-info="len" aria-label="Comprimento fixo"><i data-i="info"></i></button></span>
     <div class="seg" id="lenSeg" style="margin-bottom:12px">
       <button data-len="0" class="on">Medir</button>
       <button data-len="2000">2 m</button>
@@ -231,21 +260,15 @@
       <button data-len="custom">Outro</button>
     </div>
     <div id="lenCustomWrap" class="hidden field" style="margin-top:8px"><label for="lenCustom">Comprimento fixo, m</label><input id="lenCustom" class="num" inputmode="decimal" placeholder="ex.: 6"></div>
-    <p class="hint" id="lenHint" style="margin-top:-4px;margin-bottom:12px">Com um comprimento fixo, a câmara mede só a secção, L × A</p>
+    <span id="lenHint" class="hidden"></span>
     <div class="methods">
-      <button class="method main" id="btnAuto"><i data-i="camera"></i><div><b>Câmara automática</b><span>Aponte e veja as medidas em direto, com o tapete de medição. iPhone e Android</span></div></button>
-      <button class="method" id="btnAR"><i data-i="box"></i><div><b>Medir em AR</b><span id="arSupport">A verificar o dispositivo</span></div></button>
+      <button class="method main" id="btnAuto"><i data-i="camera"></i><div><b>Câmara</b><span>Com o tapete · iPhone e Android</span></div></button>
+      <button class="method" id="btnAR"><i data-i="box"></i><div><b>AR</b><span id="arSupport">A verificar o dispositivo</span></div></button>
     </div>
-    <button class="btn quiet sm" id="btnPhoto" style="margin-top:8px">Marcar pontos à mão numa foto</button>
+    <button class="btn quiet sm" id="btnPhoto" style="margin-top:8px"><i data-i="pencil"></i>Marcar à mão numa foto</button>
 
     <div id="autoPanel" class="hidden sub">
-      <ol class="steps">
-        <li>Pouse o artigo <b>em cima do tapete de medição</b>, ao meio. Não se cola nada no artigo. A caixa não precisa de estar centrada na imagem. Opcional: uma segunda cópia do tapete A3 em pé, atrás do artigo (montagem em L), ajuda a ver bem o topo</li>
-        <li>Aponte na diagonal, cerca de 45°. Têm de se ver o topo, a frente do artigo e as marcas dos cantos do tapete</li>
-        <li>Toque em <b>Capturar</b>. A imagem fica parada com os pontos nos cantos. Acerte os que estiverem fora do sítio e toque em Gravar</li>
-        <li>Com comprimento fixo, aponte a mira para a ponta (a secção) e grave L × A</li>
-      </ol>
-      <div style="margin-top:12px"><label for="autoRef">Referência</label>
+      <div><label for="autoRef"><span>Referência</span><button class="info" type="button" data-info="ref" aria-label="Sobre a referência"><i data-i="info"></i></button></label>
         <div class="with-btn">
           <select id="autoRef">
             <option value="matA4">Tapete de medição A4 (recomendado)</option>
@@ -257,8 +280,8 @@
           </select>
           <a class="btn" id="refPrint" href="tapete-a4.pdf" target="_blank" rel="noopener" style="flex:0 0 auto;text-decoration:none"><i data-i="download"></i>Imprimir</a>
         </div>
-        <div id="markSizeWrap" class="field" style="margin-top:8px"><label for="markSize"><span id="markSizeLbl">Lado real do autocolante impresso, mm</span> <span class="opt">meça com uma régua</span></label><input id="markSize" class="num" inputmode="decimal"></div>
-        <p class="hint" style="margin-top:4px" id="refHint">O tapete funciona com caixas de qualquer cor. Imprima a 100% (tamanho real), em papel normal</p></div>
+        <div id="markSizeWrap" class="field" style="margin-top:8px"><label for="markSize"><span id="markSizeLbl">Lado real do autocolante impresso, mm</span> <span class="opt">régua</span></label><input id="markSize" class="num" inputmode="decimal"></div>
+        <span id="refHint" class="hidden"></span></div>
       <div class="seg hidden" style="margin-top:12px">
         <button class="on" data-face="top" id="faceTopBtn">1. Topo, C × L</button>
         <button data-face="side" id="faceSideBtn">2. Altura, A</button>
@@ -274,34 +297,31 @@
           <button class="btn quiet" id="liveStop" style="flex:0 0 auto">Fechar</button>
           <button class="btn dark" id="liveRec"><i data-i="camera"></i><span id="liveRecTx">Capturar</span></button>
         </div>
-        <p class="hint" style="margin-top:4px">No tapete de pontos: mostre a caixa de frente (inclinado) e pare um instante, depois suba o telemóvel por cima da caixa e pare outra vez. A app mede sozinha. Também pode tocar em Capturar</p>
       </div>
       <div class="btns" style="margin-top:12px" id="liveStartRow">
-        <button class="btn dark" id="liveStart"><i data-i="camera"></i>Abrir câmara</button>
+        <button class="btn dark" id="liveStart"><i data-i="camera"></i>Abrir câmara</button><button class="info" type="button" data-info="live" aria-label="Como gravar"><i data-i="info"></i></button>
       </div>
       <input type="file" id="autoInput" accept="image/*" capture="environment" class="hidden">
-      <button class="btn quiet sm" id="autoPhoto" style="margin-top:4px">Tirar foto (mais nítida que o vídeo)</button>
-      <p class="hint" id="autoMsg"></p>
+      <button class="btn quiet sm" id="autoPhoto" style="margin-top:4px"><i data-i="image"></i>Tirar foto</button>
+      <p class="status" id="autoMsg"></p>
       <div id="autoWrap" class="hidden" style="margin-top:12px">
         <canvas id="autoCanvas"></canvas>
-        <div class="legend"><span><i class="sw ref"></i>Referência</span><span><i class="sw face"></i>Face da caixa</span><span id="lgFront" class="hidden"><i class="sw front"></i>Frente, até à mesa</span><span class="hint" style="margin:0">Arraste os pontos para os cantos</span></div>
+        <div class="legend"><span id="lgRef"><i class="sw ref"></i>Referência</span><span><i class="sw face"></i>Face da caixa</span><span id="lgFront" class="hidden"><i class="sw front"></i>Frente, até à mesa</span><button class="info" type="button" data-info="adjust" aria-label="Acertar os cantos"><i data-i="info"></i></button></div>
         <div class="auto-res" id="autoRes"></div>
         <div class="btns" style="margin-top:8px">
           <button class="btn quiet" id="autoBack" style="flex:0 0 auto"><i data-i="camera"></i>Voltar à câmara</button>
           <button class="btn accent" id="autoRec"><i data-i="save"></i><span id="autoRecTx">Gravar C × L</span></button>
         </div>
         <div id="topRow" class="hidden" style="margin-top:8px">
-          <button class="btn dark" id="autoTop" style="width:100%"><i data-i="camera"></i>Tirar 2.ª foto, de cima</button>
-          <p class="hint" style="margin-top:4px">Sem mexer no artigo nem no tapete, fotografe de cima para baixo, com o artigo e algumas marcas à volta. A app cruza as duas fotos e acerta a altura e a profundidade</p>
+          <div class="btns"><button class="btn dark" id="autoTop"><i data-i="camera"></i>2.ª foto, de cima</button><button class="info" type="button" data-info="top" aria-label="Porquê uma foto de cima"><i data-i="info"></i></button></div>
           <input type="file" id="topInput" accept="image/*" capture="environment" class="hidden">
         </div>
       </div>
     </div>
 
     <div id="photoPanel" class="hidden sub">
-      <p class="hint" style="margin-top:0">Fotografe a caixa de frente, com a referência encostada à face que vai medir. Toque nos 2 extremos da referência e depois nos 2 extremos de cada medida.</p>
       <div class="row field">
-        <div><label for="refType">Referência</label>
+        <div><label for="refType"><span>Referência</span><button class="info" type="button" data-info="manual" aria-label="Como marcar à mão"><i data-i="info"></i></button></label>
           <select id="refType">
             <option value="85.6">Cartão bancário, 85,6 mm</option>
             <option value="297">Folha A4, lado maior 297 mm</option>
@@ -314,7 +334,7 @@
       <button class="btn" id="photoTake" style="width:100%;margin-top:12px"><i data-i="camera"></i>Tirar ou escolher foto</button>
       <div id="photoWrap" class="hidden" style="margin-top:12px">
         <canvas id="photoCanvas"></canvas>
-        <p class="hint" id="photoMsg"></p>
+        <p class="status" id="photoMsg"></p>
         <div class="btns" style="margin-top:8px">
           <button class="btn sm" data-pm="ref">Referência</button>
           <button class="btn sm" data-pm="c">C</button>
@@ -382,7 +402,7 @@
 <!-- ============ CONFIG ============ -->
 <section id="tab-config" class="hidden"><div class="grid">
   <div class="card">
-    <div class="card-h"><h2>Formato para o WMS</h2></div>
+    <div class="card-h"><h2>Formato para o WMS</h2><button class="info" type="button" data-info="prec" aria-label="Precisão"><i data-i="info"></i></button></div>
     <div class="field"><label for="cFmt">Tipo de ficheiro</label>
       <select id="cFmt"><option value="xlsx">Excel (.xlsx)</option><option value="txt">Texto (.txt)</option></select></div>
     <div class="row field">
@@ -393,10 +413,8 @@
       <div><label for="cDimDec">Decimais, dimensões</label><input id="cDimDec" class="num" inputmode="numeric" value="1"></div>
       <div><label for="cVolDec">Decimais, m³</label><input id="cVolDec" class="num" inputmode="numeric" value="6"></div>
     </div>
-    <div class="field"><label for="cCols">Colunas e ordem, separadas por vírgulas</label><input id="cCols" class="num"></div>
-    <p class="hint">Disponíveis: <code>fornecedor</code> <code>artigo</code> <code>ean</code> <code>comprimento</code> <code>largura</code> <code>altura</code> <code>volume_m3</code> <code>peso_kg</code> <code>qtd</code> <code>data</code> <code>hora</code> <code>metodo</code>. Para um texto fixo use <code>="TEXTO"</code>.</p>
-    <div class="field"><label for="cFile">Nome do ficheiro</label><input id="cFile" class="num" value="medicoes_{data}"></div>
-    <p class="hint"><code>{data}</code> passa a AAAAMMDD. A extensão é acrescentada automaticamente.</p>
+    <div class="field"><label for="cCols"><span>Colunas, por ordem</span><button class="info" type="button" data-info="cols" aria-label="Colunas disponíveis"><i data-i="info"></i></button></label><input id="cCols" class="num"></div>
+   <div class="field"><label for="cFile"><span>Nome do ficheiro</span><button class="info" type="button" data-info="file" aria-label="Nome do ficheiro"><i data-i="info"></i></button></label><input id="cFile" class="num" value="medicoes_{data}"></div>
     <div class="field"><label for="cKeep">Manter o fornecedor depois de guardar</label><select id="cKeep"><option value="1">Sim</option><option value="0">Não</option></select></div>
   </div>
   <div>
@@ -408,12 +426,6 @@
       </div>
       <div class="field"><label for="cEol">Fim de linha</label><select id="cEol"><option value="\r\n">Windows (CRLF)</option><option value="\n">Unix (LF)</option></select></div>
       <div class="field"><label for="cWidths">Larguras das colunas <span class="opt">largura fixa</span></label><input id="cWidths" class="num" placeholder="10,20,14,8,8,8,12"></div>
-    </div>
-    <div class="card" style="margin-top:16px">
-      <div class="card-h"><h2>Precisão</h2></div>
-      <p class="hint" style="margin-top:0"><b style="font-weight:500;color:var(--tx2)">AR</b> funciona em Android com Chrome e ARCore. Com boa luz, conte com cerca de 0,5 a 1 cm de erro.</p>
-      <p class="hint"><b style="font-weight:500;color:var(--tx2)">Foto</b> funciona em qualquer telemóvel, incluindo iPhone, se a foto for tirada de frente e a referência estiver no mesmo plano.</p>
-      <p class="hint">Confirme sempre os valores antes de guardar. Pode corrigi-los à mão.</p>
     </div>
   </div>
 </div></section>
@@ -429,6 +441,12 @@
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
+  <div class="grab"></div>
+  <div class="sheet-h"><h3 id="sheetT"></h3><button id="sheetX" aria-label="Fechar"><i data-i="x"></i></button></div>
+  <div class="sheet-b" id="sheetB"></div>
+</div>
 <canvas id="glCanvas" class="hidden"></canvas>
 
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
@@ -448,10 +466,33 @@ const ICONS = {
   pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
   trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>'
 };
 const icon = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>';
 $$('i[data-i]').forEach(el => { el.outerHTML = icon(el.dataset.i); });
+const INFO = {
+  medir: ['Como medir', '<ol><li>Pouse o artigo no <b>tapete de medição</b>. Não precisa de ficar ao centro</li><li>Toque em <b>Câmara</b> e depois em <b>Abrir câmara</b></li><li>Mostre a caixa de frente e depois de cima. A medida aparece sozinha</li><li>Confirme os cantos e toque em <b>Gravar</b></li></ol><p>Com uma segunda cópia do tapete A3 em pé, atrás do artigo (em L), a app vê melhor o topo.</p>'],
+  len: ['Comprimento fixo', '<p>Para barras e perfis com comprimento conhecido, escolha <b>2 m</b>, <b>3 m</b> ou <b>Outro</b>.</p><p>A câmara mede só a secção, <b>L × A</b>: aponte para a ponta do artigo.</p>'],
+  ref: ['Referência', '<p>O <b>tapete de medição</b> funciona com caixas de qualquer cor e não precisa de colar nada no artigo. Use o A3 para caixas grandes.</p><p>Imprima a <b>100%</b> (tamanho real), em papel normal. Confirme com uma régua a linha de controlo escrita no papel.</p><p>Os autocolantes: o de 10 cm para caixas grandes, o de 5 cm para pequenas.</p>'],
+  live: ['Medir a gravar', '<ol><li>Mostre a caixa <b>de frente</b>, um pouco inclinado, e pare um instante. Aparece <b>Frente ✓</b></li><li>Suba o telemóvel <b>por cima</b> da caixa e pare outra vez. Aparece <b>Cima ✓</b></li><li>A medida aparece sozinha. Confirme e grave</li></ol><p>Se aparecer <b>aproxime-se</b>, chegue o telemóvel mais perto. <b>Capturar</b> fixa a imagem a qualquer momento.</p><p><b>Tirar foto</b> usa a câmara normal, mais nítida, e pede depois uma 2.ª foto de cima.</p>'],
+  adjust: ['Acertar os cantos', '<p>Arraste os pontos se estiverem fora do sítio.</p><p><b>Azul</b>: os 4 cantos do topo da caixa.<br><b>Verde</b>: os 2 cantos de baixo da frente, onde a caixa toca na mesa.<br><b>Amarelo</b>: a referência.</p>'],
+  top: ['Foto de cima', '<p>Vista só de frente, uma caixa baixa e funda parece igual a uma alta e estreita. A foto de cima desfaz a dúvida.</p><p>Sem mexer no artigo nem no tapete, fotografe de cima para baixo, com o artigo e algumas marcas à volta.</p>'],
+  manual: ['Marcar à mão', '<ol><li>Fotografe a caixa de frente, com a referência encostada à face que vai medir</li><li>Toque nos 2 extremos da referência</li><li>Toque nos 2 extremos de cada medida: C, L e A</li></ol>'],
+  cols: ['Colunas', '<p>Escreva os nomes separados por vírgulas, pela ordem do WMS:</p><p><code>fornecedor</code> <code>artigo</code> <code>ean</code> <code>comprimento</code> <code>largura</code> <code>altura</code> <code>volume_m3</code> <code>peso_kg</code> <code>qtd</code> <code>data</code> <code>hora</code> <code>metodo</code></p><p>Para um texto fixo use <code>="TEXTO"</code>.</p>'],
+  file: ['Nome do ficheiro', '<p><code>{data}</code> passa a AAAAMMDD. A extensão é acrescentada sozinha.</p>'],
+  prec: ['Precisão', '<p><b>Tapete</b>: em testes, cerca de 1 cm.</p><p><b>AR</b>: Android com Chrome e ARCore. Com boa luz, 0,5 a 1 cm.</p><p><b>Foto à mão</b>: qualquer telemóvel, com a foto de frente e a referência no mesmo plano.</p><p>Confirme sempre os valores antes de guardar. Pode corrigi-los à mão.</p>']
+};
+function openInfo(k) {
+  const it = INFO[k]; if (!it) return;
+  $('#sheetT').textContent = it[0]; $('#sheetB').innerHTML = it[1];
+  $('#sheet').classList.add('open'); $('#sheetBg').classList.add('open'); $('#sheetX').focus();
+}
+const closeInfo = () => { $('#sheet').classList.remove('open'); $('#sheetBg').classList.remove('open'); };
+document.addEventListener('click', e => { const b = e.target.closest('.info'); if (b) { e.preventDefault(); e.stopPropagation(); openInfo(b.dataset.info); } }, true);
+$('#sheetX').addEventListener('click', closeInfo); $('#sheetBg').addEventListener('click', closeInfo);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeInfo(); });
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast('Não foi possível guardar no dispositivo'); } }
@@ -810,7 +851,7 @@ function matDots(M) {
 let markSizes = Object.assign({ m100: 100, m50: 50, matA4: 277, matA3: 400, matA4v2: 281, matA3v2: 404 }, store.get('mc_marks', {}));
 function syncMarkUI() {
   const k = $('#autoRef').value; $('#markSizeWrap').classList.toggle('hidden', !isMark(k) && !isMat(k));
-  $('#markSizeLbl').textContent = isMat(k) ? 'Controlo do tapete, mm (aresta de fora a aresta de fora das marcas de cima)' : 'Lado real do autocolante impresso, mm';
+  $('#markSizeLbl').textContent = isMat(k) ? 'Linha de controlo do tapete, mm' : 'Lado real do autocolante impresso, mm';
   $('#refPrint').href = k === 'matA3' ? 'tapete-a3.pdf' : isMat(k) ? 'tapete-a4.pdf' : 'autocolantes.pdf';
   $('#refHint').textContent = isMat(k) ? 'O tapete funciona com caixas de qualquer cor. Imprima a 100% (tamanho real), em papel normal' : 'Use o de 10 cm em caixas grandes e o de 5 cm em caixas pequenas';
   if (isMark(k) || isMat(k)) $('#markSize').value = String(markSizes[isMat(k) ? k + 'v2' : k]).replace('.', ',');
@@ -1938,7 +1979,7 @@ async function startLive() {
   askTilt(); matF.length = 0;
   const msg = $('#autoMsg');
   $('#autoWrap').classList.add('hidden');
-  msg.textContent = 'A preparar o detetor. Na primeira vez pode demorar alguns segundos';
+  msg.textContent = 'A preparar a câmara…';
   let cv;
   try { cv = (await loadCV()).cv; } catch (err) { msg.textContent = err.message; return; }
   let stream;
@@ -1947,7 +1988,7 @@ async function startLive() {
   lv.srcObject = stream; await lv.play().catch(() => {});
   live = { cv, stream, hist: [], cur: null, timer: null, off: document.createElement('canvas'), pi: 0, pool: Array.from({ length: 8 }, () => ({ c: document.createElement('canvas'), res: null, m: null, t: 0 })) };
   $('#liveBox').classList.remove('hidden'); $('#liveStartRow').classList.add('hidden');
-  msg.textContent = 'Mantenha o autocolante e a face inteira dentro da imagem';
+  msg.textContent = 'A procurar o tapete';
   liveTick();
 }
 function stopLive() {
@@ -2030,7 +2071,7 @@ function liveTick() {
       const outline = q => { lctx.beginPath(); q.forEach((p, i) => i ? lctx.lineTo(p.x, p.y) : lctx.moveTo(p.x, p.y)); lctx.closePath(); lctx.lineWidth = lw; lctx.strokeStyle = '#f2b705'; lctx.stroke(); };
       if (res) { if (res.mat) res.mat.quads.forEach(outline); else outline(res.ref); }
       read.textContent = isMat($('#autoRef').value)
-        ? (!res ? 'A procurar o tapete' : !res.mat.H ? 'Só vejo 1 marca do tapete. Recue um pouco' : res.mat.weak ? 'Mostre as duas filas de marcas do tapete' : res.tooFar ? 'Os pontos não se leem: aproxime-se ou use Tirar foto' : res.item ? 'Artigo encontrado. Toque em Capturar' : res.mat.v2 ? 'Tapete encontrado. Pouse o artigo em cima dele' : 'Tapete encontrado. Ponha a mira no topo da caixa')
+        ? (!res ? 'A procurar o tapete' : !res.mat.H ? 'Só vejo 1 marca do tapete. Recue um pouco' : res.mat.weak ? 'Mostre as duas filas de marcas do tapete' : res.tooFar ? 'Aproxime-se do tapete' : res.item ? 'Artigo encontrado. Toque em Capturar' : res.mat.v2 ? 'Pouse o artigo no tapete' : 'Tapete encontrado. Ponha a mira no topo da caixa')
         : res ? 'Autocolante encontrado. Pode tocar em Capturar' : 'A procurar o autocolante';
       dot.className = 'dot'; 
     }
@@ -2064,7 +2105,7 @@ function trackViews(res) {
   const V = live.views, read = $('#liveRead');
   if (!V.front || !V.top) {
     read.textContent = (V.front ? 'Frente ✓' : 'Frente ○') + '  ' + (V.top ? 'Cima ✓' : 'Cima ○') + ' · ' +
-      (res.tooFar ? 'aproxime-se do tapete' : !V.front ? 'mostre a caixa de frente, inclinado, e pare um instante' : 'agora suba o telemóvel por cima da caixa e pare um instante');
+      (res.tooFar ? 'aproxime-se' : !V.front ? 'de frente, pare um instante' : 'agora por cima, pare');
     return false;
   }
   if (live.fusing) return true;
@@ -2084,7 +2125,7 @@ function finishViews(front, top) {
   if (!fz && !(r1 && r1.faceFound)) {
     // não deu: volta a tentar com novas vistas
     live.views = {}; live.fusing = false;
-    $('#liveRead').textContent = 'Não consegui medir com estas imagens. Volte a mostrar de frente e depois de cima';
+    $('#liveRead').textContent = 'Não deu. Mostre outra vez de frente e de cima';
     live.timer = setTimeout(liveTick, 1200);
     return;
   }
@@ -2095,7 +2136,7 @@ function finishViews(front, top) {
   initHandles(res, Math.min(ac.width, ac.height));
   $('#autoWrap').classList.remove('hidden');
   applyAuto(); drawAuto();
-  if (fz) { auto.v1 = null; $('#topRow').classList.add('hidden'); $('#autoMsg').textContent = 'Medida com a gravação (frente + cima). Confirme os cantos e toque em Gravar'; }
+  if (fz) { auto.v1 = null; $('#topRow').classList.add('hidden'); $('#autoMsg').textContent = 'Medida pronta. Confirme e grave'; }
   else noteFront(r1);
   $('#autoWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
@@ -2168,8 +2209,7 @@ function captureLive() {
   if (isMat($('#autoRef').value)) auto.ref = [];
   initHandles(res, s0);
   $('#autoWrap').classList.remove('hidden');
-  $('#autoMsg').textContent = (res && res.tooFar && !wasAuto ? 'Os pontos do tapete não se leem nesta imagem (longe ou desfocada). Aproxime-se ou use Tirar foto. ' : '') + (wasAuto ? 'Medida lida. Confirme que os pontos estão nos cantos e toque em Gravar. ' : 'Arraste os pontos para os cantos e toque em Gravar. ')
-    + (auto.bottom ? (auto.mat ? 'Azul: os 4 cantos do topo.' : 'Amarelo: autocolante. Azul: os 4 cantos do topo.') + ' Verde: os 2 cantos de baixo da frente, onde a caixa toca na mesa' : 'Azul: os 4 cantos da face');
+  $('#autoMsg').textContent = (res && res.tooFar && !wasAuto ? 'Imagem longe ou desfocada. ' : '') + (wasAuto ? 'Medida pronta. Confirme e grave' : 'Arraste os pontos para os cantos');
   applyAuto(); drawAuto(); noteFront(res);
   $('#autoWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
@@ -2191,7 +2231,7 @@ $('#autoInput').addEventListener('change', e => {
 async function runDetect() {
   matF.length = 0;
   const msg = $('#autoMsg');
-  msg.textContent = 'A preparar o detetor. Na primeira vez pode demorar alguns segundos';
+  msg.textContent = 'A preparar a câmara…';
   let cv;
   try { cv = (await loadCV()).cv; } catch (err) { msg.textContent = err.message + '. Use "Marcar pontos à mão"'; return; }
   msg.textContent = 'A procurar a referência e a caixa';
@@ -2204,7 +2244,7 @@ async function runDetect() {
   if (isMat($('#autoRef').value)) {
     const cx = ac.width / 2, cy = ac.height / 2, s = Math.min(ac.width, ac.height);
     auto.ref = []; auto.face = res && res.face ? res.face : [{ x: cx - s * 0.3, y: cy - s * 0.2 }, { x: cx + s * 0.3, y: cy - s * 0.2 }, { x: cx + s * 0.3, y: cy + s * 0.1 }, { x: cx - s * 0.3, y: cy + s * 0.1 }];
-    msg.textContent = res && res.tooFar ? 'Os pontos do tapete não se leem nesta foto. Tire-a mais perto, com o artigo e as marcas à volta' : !auto.mat ? 'Não encontrei o tapete. Tem de se ver pelo menos 2 marcas' : res.faceFound ? 'Caixa detetada. Confirme os cantos e ajuste se for preciso' : 'Encontrei o tapete, mas não a caixa. Arraste os pontos para os cantos';
+    msg.textContent = res && res.tooFar ? 'Foto longe ou desfocada. Tire-a mais perto' : !auto.mat ? 'Tapete não encontrado. Mostre pelo menos 2 marcas' : res.faceFound ? 'Medida pronta. Confirme e grave' : 'Caixa não encontrada. Tire outra foto ou arraste os pontos';
   } else if (!res) {
     const cx = ac.width / 2, cy = ac.height / 2, s = Math.min(ac.width, ac.height);
     const box = (w, h) => [{ x: cx - w, y: cy - h }, { x: cx + w, y: cy - h }, { x: cx + w, y: cy + h }, { x: cx - w, y: cy + h }];
@@ -2212,7 +2252,7 @@ async function runDetect() {
     msg.textContent = 'Não encontrei a referência. Arraste os cantos amarelos para a referência e os azuis para a face da caixa';
   } else {
     auto.ref = res.ref; auto.face = res.face;
-    msg.textContent = res.faceFound ? 'Caixa detetada. Confirme os cantos e ajuste se for preciso' : 'Encontrei o autocolante, mas não a caixa. Arraste os pontos para os cantos';
+    msg.textContent = res.faceFound ? 'Medida pronta. Confirme e grave' : 'Encontrei o autocolante, mas não a caixa. Arraste os pontos para os cantos';
   }
   initHandles(res, Math.min(ac.width, ac.height));
   drawAuto(); applyAuto(); noteFront(res);
@@ -2223,7 +2263,7 @@ function noteFront(res) {
   if (isMat($('#autoRef').value) && res && res.cub && res.silv && res.mat && res.mat.pose && auto.step === 'all' && !fixedC)
     auto.v1 = { mat: res.mat, cub: res.cub, cands: res.cands, sil: res.silv };
   $('#topRow').classList.toggle('hidden', !auto.v1);
-  if (auto.v1) $('#autoMsg').textContent = '1.ª foto lida (medida provisória). Agora tire a 2.ª foto, de cima, para acertar a altura e a profundidade. Também pode gravar já';
+  if (auto.v1) $('#autoMsg').textContent = 'Medida provisória. Tire a 2.ª foto, de cima, para acertar';
 }
 $('#autoTop').addEventListener('click', () => $('#topInput').click());
 $('#topInput').addEventListener('change', e => {
@@ -2236,15 +2276,15 @@ $('#topInput').addEventListener('change', e => {
     const k = Math.min(1, 1600 / Math.max(im.width, im.height)), off = document.createElement('canvas');
     off.width = Math.round(im.width * k); off.height = Math.round(im.height * k); off.getContext('2d').drawImage(im, 0, 0, off.width, off.height);
     let r2 = null; try { r2 = detectFace(cv, off, $('#autoRef').value, { height: true }); } catch (err) { console.error(err); }
-    if (!r2 || !r2.mat || !r2.mat.H || !r2.mat.pose) { msg.textContent = 'Na foto de cima não encontrei o tapete. Tem de se ver pelo menos 2 marcas'; return; }
-    if (r2.tooFar) { msg.textContent = 'Os pontos do tapete não se leem na foto de cima. Tire-a mais perto'; return; }
-    if (!r2.silv) { msg.textContent = 'Na foto de cima não encontrei o artigo sobre o tapete. Tente de novo, com o artigo inteiro na foto'; return; }
+    if (!r2 || !r2.mat || !r2.mat.H || !r2.mat.pose) { msg.textContent = 'Foto de cima: mostre pelo menos 2 marcas'; return; }
+    if (r2.tooFar) { msg.textContent = 'Foto de cima longe ou desfocada. Tire-a mais perto'; return; }
+    if (!r2.silv) { msg.textContent = 'Foto de cima: o artigo tem de aparecer inteiro'; return; }
     let fz = null; try { fz = fuseViews(cv, auto.v1, { mat: r2.mat, sil: r2.silv }); } catch (err) { console.error(err); }
-    if (!fz) { msg.textContent = 'As duas fotos não batem certo (o artigo ou o tapete mexeu?). Confirme os cantos à mão ou repita'; return; }
+    if (!fz) { msg.textContent = 'As fotos não batem certo. Algo mexeu? Repita'; return; }
     fz.mat = auto.v1.mat; auto.face = fz.face; initHandles(fz, Math.min(ac.width, ac.height));
     applyAuto(); drawAuto();
     $('#topRow').classList.add('hidden');
-    msg.textContent = 'Medida com 2 fotos. Confirme os cantos e toque em Gravar';
+    msg.textContent = 'Medida pronta. Confirme e grave';
   };
   im.src = URL.createObjectURL(f);
 });
@@ -2293,15 +2333,15 @@ function initHandles(res, s0) {
     if (res && res.height && res.faceFound) auto.bottom = res.height.bottom.map(p => ({ x: p.x, y: p.y }));
     else { const fq = orderQuad(auto.face); const dy = s0 * 0.18; auto.bottom = [{ x: fq[3].x, y: fq[3].y + dy }, { x: fq[2].x, y: fq[2].y + dy }]; }
   }
-  $('#lgFront').classList.toggle('hidden', !auto.bottom);
+  $('#lgFront').classList.toggle('hidden', !auto.bottom); $('#lgRef').classList.toggle('hidden', isMat($('#autoRef').value));
 }
 function applyAuto() {
   if (!auto.ref || !auto.face) return;
   if (isMat($('#autoRef').value)) {
     const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
     auto.pose = null; auto.res = null;
-    if (!auto.mat) { $('#autoRes').textContent = 'Tapete não encontrado nesta imagem. Volte à câmara e enquadre pelo menos 2 marcas'; return; }
-    if (auto.placeholder) { $('#autoRes').textContent = 'Sem medida: a app não encontrou a caixa nesta imagem. Tire outra foto ou arraste os pontos para os cantos'; return; }
+    if (!auto.mat) { $('#autoRes').textContent = 'Tapete não encontrado nesta imagem'; return; }
+    if (auto.placeholder) { $('#autoRes').textContent = 'Sem medida: caixa não encontrada'; return; }
     const mm = matMeasure(auto.mat, auto.face, auto.bottom, !!fixedC);
     if (!mm || !isFinite(mm.w) || !isFinite(mm.h) || mm.w <= 0 || mm.h <= 0) { $('#autoRes').textContent = 'Cantos inválidos'; return; }
     auto.pose = { front: mm.front, fq: mm.fq }; if (mm.bottom) auto.bottom = mm.bottom;
