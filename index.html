@@ -240,7 +240,7 @@
 
     <div id="autoPanel" class="hidden sub">
       <ol class="steps">
-        <li>Pouse o artigo <b>em cima do tapete de medição</b>, ao meio. Não se cola nada no artigo. A caixa não precisa de estar centrada na imagem</li>
+        <li>Pouse o artigo <b>em cima do tapete de medição</b>, ao meio. Não se cola nada no artigo. A caixa não precisa de estar centrada na imagem. Opcional: uma segunda cópia do tapete A3 em pé, atrás do artigo (montagem em L), ajuda a ver bem o topo</li>
         <li>Aponte na diagonal, cerca de 45°. Têm de se ver o topo, a frente do artigo e as marcas dos cantos do tapete</li>
         <li>Toque em <b>Capturar</b>. A imagem fica parada com os pontos nos cantos. Acerte os que estiverem fora do sítio e toque em Gravar</li>
         <li>Com comprimento fixo, aponte a mira para a ponta (a secção) e grave L × A</li>
@@ -990,25 +990,45 @@ function findMat(cv, gray, refKey, sc) {
   arucoDet.detectMarkers(gray, corners, ids, rej);
   const found = []; for (let n = 0; n < ids.rows * ids.cols; n++) found.push(ids.data32S[n]);
   const lk = [refKey + 'v2', refKey].map(key => ({ key, n: found.filter(id => MATS[key].ids.includes(id)).length })).sort((a, b) => b.n - a.n)[0].key;
-  const M = MATS[lk], k = (markSizes[lk] || M.ctl) / M.ctl, src = [], dst = [], quads = [];
+  const M = MATS[lk], k = (markSizes[lk] || M.ctl) / M.ctl, all = [];
   for (let n = 0; n < ids.rows * ids.cols; n++) {
     const id = ids.data32S[n], at = M.ids.indexOf(id); if (at < 0) continue;
     const c = corners.get(n), q = [0, 1, 2, 3].map(j => ({ x: c.data32F[j * 2] / sc, y: c.data32F[j * 2 + 1] / sc })); c.delete();
     const [px, py] = M.pos[at], s0 = M.s;
-    [[px, py], [px + s0, py], [px + s0, py + s0], [px, py + s0]].forEach(([x, y], j) => { src.push(x * k, y * k); dst.push(q[j].x, q[j].y); });
-    quads.push(q);
+    all.push({ q, s: [[px, py], [px + s0, py], [px + s0, py + s0], [px, py + s0]].map(([x, y]) => ({ x: x * k, y: y * k })) });
   }
   corners.delete(); ids.delete(); rej.delete();
-  if (quads.length < 2) return quads.length ? { quads, H: null, M, k } : null;
-  const sm = cv.matFromArray(src.length / 2, 1, cv.CV_32FC2, src), dm = cv.matFromArray(dst.length / 2, 1, cv.CV_32FC2, dst);
-  const Hm = cv.findHomography(sm, dm, cv.RANSAC, 4); sm.delete(); dm.delete();
-  if (!Hm || Hm.rows !== 3) { if (Hm) Hm.delete(); return { quads, H: null }; }
-  const H = Array.from(Hm.data64F); Hm.delete();
-  const Hinv = inv3(H); if (!Hinv) return { quads, H: null };
+  // Pode haver duas cópias do mesmo tapete: uma na mesa e outra em pé atrás do artigo (fundo).
+  // Cada folha é um plano: a homografia com mais marcas separa uma folha; as marcas que sobram são a outra.
+  const fitH = list => {
+    if (list.length < 2) return null;
+    const sm = cv.matFromArray(list.length * 4, 1, cv.CV_32FC2, list.flatMap(m => m.s.flatMap(p => [p.x, p.y])));
+    const dm = cv.matFromArray(list.length * 4, 1, cv.CV_32FC2, list.flatMap(m => m.q.flatMap(p => [p.x, p.y])));
+    const Hm = cv.findHomography(sm, dm, cv.RANSAC, 4); sm.delete(); dm.delete();
+    if (!Hm || Hm.rows !== 3) { if (Hm) Hm.delete(); return null; }
+    const H = Array.from(Hm.data64F); Hm.delete();
+    const inl = [], out = [];
+    for (const m of list) {
+      const side = Math.hypot(m.q[1].x - m.q[0].x, m.q[1].y - m.q[0].y) || 1;
+      const e = m.s.reduce((t, p, j) => { const r = applyH(H, p); return t + Math.hypot(r.x - m.q[j].x, r.y - m.q[j].y); }, 0) / 4;
+      (e < Math.max(3 / sc, side * 0.12) ? inl : out).push(m);
+    }
+    return inl.length >= 2 ? { H, inl, out } : null;
+  };
+  if (all.length < 2) return all.length ? { quads: all.map(m => m.q), H: null, M, k } : null;
+  let s1 = fitH(all); if (!s1) return { quads: all.map(m => m.q), H: null };
+  let s2 = s1.out.length >= 2 ? fitH(s1.out) : null;
+  if (s2 && s2.inl.length < 3 && s1.inl.length >= 3) s2 = null;
+  // a mesa é a folha mais abaixo na imagem (o fundo fica por trás, mais acima)
+  const meanY = f => f.inl.reduce((t, m) => t + m.q[0].y, 0) / f.inl.length;
+  if (s2 && meanY(s2) > meanY(s1)) [s1, s2] = [s2, s1];
+  const H = s1.H, Hinv = inv3(H); if (!Hinv) return { quads: all.map(m => m.q), H: null };
+  const quads = s1.inl.map(m => m.q), src = s1.inl.flatMap(m => m.s.flatMap(p => [p.x, p.y]));
+  const back = s2 ? { M, H: s2.H, k, quads: s2.inl.map(m => m.q) } : null;
   // Marcas todas na mesma fila dão uma posição da câmara pouco firme: pede para mostrar mais do tapete
   const xs = [], ys = []; for (let n = 0; n < src.length; n += 2) { xs.push(src[n]); ys.push(src[n + 1]); }
   const spread = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / (k * M.s);
-  return { quads, H, Hinv, n: quads.length, weak: spread < 2, M, k, v2: M.v === 2 };
+  return { quads: back ? quads.concat(back.quads) : quads, H, Hinv, n: quads.length, weak: spread < 2, M, k, v2: M.v === 2, back };
 }
 /* Máscara (na imagem reduzida) de tudo o que está impresso no tapete: marcas, grelha, linha de controlo, textos e bordas
    do papel. Essas arestas são do tapete, não da caixa, e eram confundidas com ela. */
@@ -1058,6 +1078,38 @@ function matPattern(cv, M) {
 }
 const mul3 = (A, B) => [0, 1, 2].flatMap(i => [0, 1, 2].map(j => A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j]));
 function occludedBlob(cv, gray, mat, sc) {
+  const w = gray.cols, h = gray.rows;
+  const fl = sheetOcc(cv, gray, mat, sc);
+  if (fl.tooFar) return fl;
+  let { occ, vis, valid: Vw, win } = fl, holesKeep = null, holesPx = 0;
+  if (mat.back) {
+    // com o fundo, o artigo é o que tapa os pontos do tapete OU do fundo
+    let bk = null; try { bk = sheetOcc(cv, gray, mat.back, sc); } catch (e) { console.error(e); }
+    if (bk && !bk.tooFar) {
+          cv.bitwise_or(occ, bk.occ, occ); cv.bitwise_or(vis, bk.vis, vis); cv.bitwise_or(Vw, bk.valid, Vw);
+      bk.occ.delete(); bk.vis.delete(); bk.valid.delete();
+    }
+  }
+  const k5 = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5));
+  cv.morphologyEx(occ, occ, cv.MORPH_OPEN, k5); cv.morphologyEx(occ, occ, cv.MORPH_CLOSE, k5); k5.delete();
+  if (mat.back) {
+    // Marcas, margens e a junta tapete/fundo não têm pontos: sobre o papel, fecha os buracos que o artigo rodeia
+    const pxmm = fl.spPx / mat.M.dot.sp, paper = new cv.Mat();
+    const back = sheetPaper(cv, mat.back, sc, w, h), floor = sheetPaper(cv, mat, sc, w, h);
+    cv.bitwise_or(floor, back, paper); floor.delete(); back.delete();
+    const r1 = Math.max(2, Math.round(10 * pxmm)), kj = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(2 * r1 + 1, 2 * r1 + 1));
+    cv.morphologyEx(paper, paper, cv.MORPH_CLOSE, kj); kj.delete();
+    const holes = new cv.Mat(); cv.bitwise_not(Vw, holes); cv.bitwise_and(holes, paper, holes); paper.delete();
+    const r2 = Math.max(3, Math.round(30 * pxmm)), kh = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(2 * r2 + 1, 2 * r2 + 1));
+    const filled = new cv.Mat(); cv.morphologyEx(occ, filled, cv.MORPH_CLOSE, kh); kh.delete();
+    cv.bitwise_and(filled, holes, filled); cv.bitwise_or(occ, filled, occ); filled.delete();
+    cv.bitwise_or(Vw, holes, Vw); holesKeep = holes; holesPx = Math.round(40 * pxmm);
+  }
+  const ob = blobFromOcc(cv, occ, vis, Vw, win, w, h);
+  if (ob && holesKeep) { ob.holes = holesKeep; ob.holesPx = holesPx; } else if (holesKeep) holesKeep.delete();
+  return ob;
+}
+function sheetOcc(cv, gray, mat, sc) {
   const M = mat.M, pat = matPattern(cv, M), w = gray.cols, h = gray.rows;
   const Hs = mul3([sc, 0, 0, 0, sc, 0, 0, 0, 1], mul3(mat.H, [mat.k / pat.ppm, 0, 0, 0, mat.k / pat.ppm, 0, 0, 0, 1]));
   const Hm = cv.matFromArray(3, 3, cv.CV_64F, Hs), sz = new cv.Size(w, h);
@@ -1088,8 +1140,16 @@ function occludedBlob(cv, gray, mat, sc) {
     if (ncc < 0.3) od[i] = 255; else if (ncc > 0.55) vd[i] = 255;
   }
   mG.delete(); mE.delete(); mGE.delete(); mGG.delete(); mEE.delete();
-  const k5 = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5));
-  cv.morphologyEx(occ, occ, cv.MORPH_OPEN, k5); cv.morphologyEx(occ, occ, cv.MORPH_CLOSE, k5); k5.delete();
+  return { occ, vis, valid: Vw, win, spPx };
+}
+function sheetPaper(cv, mat, sc, w, h) {
+  const M = mat.M, out = cv.Mat.zeros(h, w, cv.CV_8UC1);
+  const pts = [[0, 0], [M.w, 0], [M.w, M.h], [0, M.h]].map(([x, y]) => applyH(mat.H, { x: x * mat.k, y: y * mat.k }));
+  const pv = cv.matFromArray(4, 1, cv.CV_32SC2, pts.flatMap(p => [Math.round(p.x * sc), Math.round(p.y * sc)]));
+  const mv = new cv.MatVector(); mv.push_back(pv); cv.fillPoly(out, mv, new cv.Scalar(255)); mv.delete(); pv.delete();
+  return out;
+}
+function blobFromOcc(cv, occ, vis, Vw, win, w, h) {
   // maior mancha
   const cs = new cv.MatVector(), hi = new cv.Mat(); cv.findContours(occ, cs, hi, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE); hi.delete();
   let bi = -1, ba = w * h * 0.002;
@@ -1105,7 +1165,36 @@ function occludedBlob(cv, gray, mat, sc) {
   // A janela só dá "tapado" quando quase toda está sobre o artigo: a mancha fica mais pequena ~0,4 janela. Compensa.
   const rr = Math.max(1, Math.round(win * 0.42)), kd = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(2 * rr + 1, 2 * rr + 1));
   cv.dilate(blob, blob, kd); kd.delete(); cv.bitwise_and(blob, Vw, blob);
-  return { blob, vis, valid: Vw, area: ba, pick: { x: mo.m10 / mo.m00, y: mo.m01 / mo.m00 }, touch: touch > per * 0.6 * win / 4 };
+  return { blob, vis, valid: Vw, win, area: ba, pick: { x: mo.m10 / mo.m00, y: mo.m01 / mo.m00 }, touch: touch > per * 0.6 * win / 4 };
+}
+function snapBlob(cv, img, mat, sc, ob, done) {
+  let core = null, near = null;
+  silhouetteTry(cv, img, mat, sc, 0, (mask, s2) => {
+    const f = s2 / sc, sz = new cv.Size(mask.cols, mask.rows), b2 = new cv.Mat(), v2 = new cv.Mat();
+    cv.resize(ob.blob, b2, sz, 0, 0, cv.INTER_NEAREST); cv.resize(ob.vis, v2, sz, 0, 0, cv.INTER_NEAREST);
+    const r = Math.max(2, Math.round(ob.win * 0.6 * f)), kr = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(2 * r + 1, 2 * r + 1));
+    core = new cv.Mat(); near = new cv.Mat(); cv.erode(b2, core, kr); cv.dilate(b2, near, kr); kr.delete();
+    if (ob.holes) {
+      // nas zonas sem pontos (marcas, margens, junta com o fundo) o contorno do artigo pode estar mais longe
+      const h2 = new cv.Mat(), wide = new cv.Mat(), R = Math.max(3, Math.round(ob.holesPx * f));
+      const kR = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(2 * R + 1, 2 * R + 1));
+      cv.resize(ob.holes, h2, sz, 0, 0, cv.INTER_NEAREST); cv.dilate(b2, wide, kR); kR.delete();
+      cv.bitwise_and(h2, wide, h2); cv.bitwise_or(near, h2, near); h2.delete(); wide.delete();
+    }
+    if (cv.countNonZero(core) < 30) { b2.delete(); v2.delete(); return null; }
+    const far = new cv.Mat(); cv.bitwise_not(near, far);
+    mask.setTo(new cv.Scalar(cv.GC_PR_FGD), b2); mask.setTo(new cv.Scalar(cv.GC_FGD), core);
+    mask.setTo(new cv.Scalar(cv.GC_BGD), far); mask.setTo(new cv.Scalar(cv.GC_BGD), v2);
+    far.delete(); b2.delete(); v2.delete();
+    return { x: ob.pick.x * f, y: ob.pick.y * f };
+  }, null, (fg) => {
+    cv.bitwise_and(fg, near, fg); cv.bitwise_or(fg, core, fg);
+    const out = new cv.Mat(); cv.resize(fg, out, new cv.Size(ob.blob.cols, ob.blob.rows), 0, 0, cv.INTER_NEAREST);
+    cv.threshold(out, out, 127, 255, cv.THRESH_BINARY);
+    const ratio = cv.countNonZero(out) / Math.max(1, cv.countNonZero(ob.blob));
+    if (ratio > 0.75 && ratio < (ob.holes ? 1.4 : 1.15)) done(out); else out.delete();
+  });
+  if (core) core.delete(); if (near) near.delete();
 }
 /* Do padrão tapado à caixa: com a silhueta toda sobre o papel, usa-a diretamente; senão completa-a com GrabCut */
 function boxFromOcclusion(cv, img, gray, mat, sc, allowGrab) {
@@ -1113,7 +1202,11 @@ function boxFromOcclusion(cv, img, gray, mat, sc, allowGrab) {
   if (!ob || ob.tooFar) return ob;
   let res = null, finalMask = null;
   try {
-    if (!ob.touch) finalMask = ob.blob.clone();
+    if (!ob.touch) {
+      finalMask = ob.blob.clone();
+      // ao capturar, encosta o contorno às arestas reais da cor (a oclusão é aproximada a ~1 janela, sobretudo em artigos escuros)
+      if (allowGrab) { try { snapBlob(cv, img, mat, sc, ob, m => { finalMask.delete(); finalMask = m; }); } catch (e) { console.error(e); } }
+    }
     else if (allowGrab) {
       silhouetteTry(cv, img, mat, sc, 0, (mask, s2) => {
         const f = s2 / sc, sz = new cv.Size(mask.cols, mask.rows), b2 = new cv.Mat(), v2 = new cv.Mat();
@@ -1138,7 +1231,7 @@ function boxFromOcclusion(cv, img, gray, mat, sc, allowGrab) {
       const hex = hexFromMask(cv, finalMask, sc, ob.pick);
       if (hex) { try { res = refineFromSil(cv, gray, finalMask, sc, mat, hex); } catch (e) { console.error(e); } if (!res) res = boxFromHex(mat, hex); }
     }
-  } finally { ob.blob.delete(); ob.vis.delete(); ob.valid.delete(); if (finalMask) finalMask.delete(); }
+  } finally { ob.blob.delete(); ob.vis.delete(); ob.valid.delete(); if (ob.holes) ob.holes.delete(); if (finalMask) finalMask.delete(); }
   return res ? Object.assign(res, { occ: true }) : { found: true, touch: ob.touch };
 }
 /* Silhueta + aresta interior. Os cantos de baixo da frente vêm da silhueta sobre o papel (exatos). Numa vista de frente,
