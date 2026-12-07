@@ -1713,7 +1713,7 @@ function liveTick() {
     const expect = wantH && eC > 0 && eL > 0 ? { a: eC, b: eL } : null;
     try { res = detectFace(live.cv, live.off, $('#autoRef').value, { height: wantH, expect, section: !!fixedC, silhouette: false, maxw: 640 }); } catch (err) { console.error(err); }
     lctx.drawImage(live.off, 0, 0);  // o contorno fica sobre a mesma imagem que foi analisada
-    if (isMat($('#autoRef').value)) {
+    if (isMat($('#autoRef').value) && !(res && res.mat && res.mat.v2)) {
       // mira ao centro: a caixa escolhida é a que está debaixo dela
       const R0 = Math.min(w, h) * 0.045, lw0 = Math.max(2, w / 300);
       lctx.lineWidth = lw0 * 2.2; lctx.strokeStyle = 'rgba(0,0,0,.55)';
@@ -1746,9 +1746,10 @@ function liveTick() {
         const keys = Object.keys(m), med = {};
         keys.forEach(k => { med[k] = median(live.hist.map(x => x[k])); });
         // Só conta como estável se as últimas leituras concordam entre si (caixas impressas dão saltos)
-        const recent = live.hist.slice(-5);
-        const spread = recent.length < 5 ? 1 : Math.max(...keys.map(k => Math.max(...recent.map(x => Math.abs(x[k] - med[k]) / med[k]))));
-        const stable = spread < 0.04;
+        // No tapete com pontos a leitura é mais firme: bastam 3 leituras próximas (a medida final é refeita ao Capturar)
+        const v2 = !!(res.mat && res.mat.v2), nRec = v2 ? 3 : 5, recent = live.hist.slice(-nRec);
+        const spread = recent.length < nRec ? 1 : Math.max(...keys.map(k => Math.max(...recent.map(x => Math.abs(x[k] - med[k]) / med[k]))));
+        const stable = spread < (v2 ? 0.07 : 0.04);
         live.unstable = stable ? 0 : (live.unstable || 0) + 1;
         const dd = Math.max(0, +cfg.dimDec), f = v => fmt(fromMM(v), dd);
         if (stable) {
