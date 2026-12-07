@@ -274,7 +274,7 @@
           <button class="btn quiet" id="liveStop" style="flex:0 0 auto">Fechar</button>
           <button class="btn dark" id="liveRec"><i data-i="camera"></i><span id="liveRecTx">Capturar</span></button>
         </div>
-        <p class="hint" style="margin-top:4px">Não precisa de segurar o ângulo: toque em Capturar e confirme os cantos na imagem parada</p>
+        <p class="hint" style="margin-top:4px">No tapete de pontos: mostre a caixa de frente (inclinado) e pare um instante, depois suba o telemóvel por cima da caixa e pare outra vez. A app mede sozinha. Também pode tocar em Capturar</p>
       </div>
       <div class="btns" style="margin-top:12px" id="liveStartRow">
         <button class="btn dark" id="liveStart"><i data-i="camera"></i>Abrir câmara</button>
@@ -1125,7 +1125,7 @@ function sheetOcc(cv, gray, mat, sc) {
   const c0 = applyH(mat.H, { x: M.w / 2 * mat.k, y: M.h / 2 * mat.k }), c1 = applyH(mat.H, { x: (M.w / 2 + M.dot.sp) * mat.k, y: M.h / 2 * mat.k });
   const spPx = Math.hypot(c1.x - c0.x, c1.y - c0.y) * sc;
   // os pontos têm de ter píxeis suficientes na imagem original (não só na reduzida): senão a câmara não os distingue
-  if (spPx < 3.5 || spPx / sc < 6.5) { Ew.delete(); Vw.delete(); return { tooFar: true }; }
+  if (spPx < 3.5 || spPx / (sc * (mat.srcScale || 1)) < 6.5) { Ew.delete(); Vw.delete(); return { tooFar: true }; }
   const win = Math.max(7, Math.round(spPx * 2.2) | 1), ks = new cv.Size(win, win);
   // papel real não é plano (folha em pé arqueia, tapete enrola): a grelha esperada pode estar desfasada ~1 ponto.
   // Compara com a grelha deslocada 1/3 de espaçamento em cada direção e fica a melhor correlação.
@@ -1504,12 +1504,19 @@ function detectMat(cv, srcCanvas, refKey, opts) {
   const gray = new cv.Mat(); cv.cvtColor(img, gray, cv.COLOR_RGBA2GRAY);
   const mat = findMat(cv, gray, refKey, sc);
   if (!mat) { gray.delete(); img.delete(); return null; }
+  if (opts && opts.srcScale) { mat.srcScale = opts.srcScale; if (mat.back) mat.back.srcScale = opts.srcScale; }
   const W = srcCanvas.width, Hh = srcCanvas.height, total = gray.cols * gray.rows;
   const empty = { ref: [], mat, face: null, faceFound: false, height: null, size: null };
   if (!mat.H) { gray.delete(); img.delete(); return empty; }
   mat.pose = planePose(mat.H, W, Hh);
   if (!(mat.pose.cam.z > 50)) { mat.H = null; gray.delete(); img.delete(); return empty; }
   if (mat.weak) { gray.delete(); img.delete(); return empty; }
+  if (mat.v2 && !(opts && opts.section) && opts && opts.height && opts.quick) {
+    // no direto só interessa a posição do telemóvel e se os pontos têm detalhe; o artigo é procurado nas imagens guardadas
+    const M = mat.M, c0 = applyH(mat.H, { x: M.w / 2 * mat.k, y: M.h / 2 * mat.k }), c1 = applyH(mat.H, { x: (M.w / 2 + M.dot.sp) * mat.k, y: M.h / 2 * mat.k });
+    const spSrc = Math.hypot(c1.x - c0.x, c1.y - c0.y) / (mat.srcScale || 1);
+    gray.delete(); img.delete(); return spSrc < 6.5 ? Object.assign(empty, { tooFar: true }) : empty;
+  }
   if (mat.v2 && !(opts && opts.section) && opts && opts.height) {
     let ob = null; try { ob = boxFromOcclusion(cv, img, gray, mat, sc, opts.silhouette !== false); } catch (e) { console.error(e); }
     if (ob && ob.face) { gray.delete(); img.delete(); return { ref: [], mat, face: ob.face, faceFound: true, height: ob.height, size: ob.size, sil: true, cub: ob.cub, cands: ob.cands, silv: ob.sil }; }
@@ -1963,7 +1970,7 @@ function liveTick() {
     const wantH = (auto.step === 'side' || auto.step === 'all') && !fixedC;
     const eC = toMM($('#fC').value), eL = toMM($('#fL').value);
     const expect = wantH && eC > 0 && eL > 0 ? { a: eC, b: eL } : null;
-    try { res = detectFace(live.cv, live.off, $('#autoRef').value, { height: wantH, expect, section: !!fixedC, silhouette: false, maxw: 640 }); } catch (err) { console.error(err); }
+    try { res = detectFace(live.cv, live.off, $('#autoRef').value, { height: wantH, expect, section: !!fixedC, silhouette: false, maxw: 640, srcScale: w / lv.videoWidth, quick: wantH && !fixedC && auto.step === 'all' }); } catch (err) { console.error(err); }
     lctx.drawImage(live.off, 0, 0);  // o contorno fica sobre a mesma imagem que foi analisada
     if (isMat($('#autoRef').value) && !(res && res.mat && res.mat.v2)) {
       // mira ao centro: a caixa escolhida é a que está debaixo dela
@@ -2027,9 +2034,70 @@ function liveTick() {
         : res ? 'Autocolante encontrado. Pode tocar em Capturar' : 'A procurar o autocolante';
       dot.className = 'dot'; 
     }
+    if (trackViews(live.last)) return;
   }
   const spent = performance.now() - t0;
   live && (live.timer = setTimeout(liveTick, Math.max(15, 70 - spent)));
+}
+/* Gravação com 2 vistas: enquanto o telemóvel passa de frente (inclinado) para cima, guarda uma imagem nítida de cada
+   vista em resolução total. Com as duas, mede sozinho cruzando as silhuetas (como no modo de 2 fotos). */
+function trackViews(res) {
+  const ok = live && isMat($('#autoRef').value) && auto.step === 'all' && !fixedC && res && res.mat && res.mat.v2 && res.mat.H && res.mat.pose;
+  if (!live) return false;
+  if (!live.views) live.views = {};
+  if (!ok) { live.prevC = null; return false; }
+  const M = res.mat.M, k = res.mat.k, c = res.mat.pose.cam, cx = M.w / 2 * k, cy = M.h / 2 * k;
+  const elev = Math.atan2(c.z, Math.hypot(c.x - cx, c.y - cy)) * 180 / Math.PI;
+  // parado? o centro do tapete quase não se mexeu desde a imagem anterior
+  const ctr = applyH(res.mat.H, { x: cx, y: cy }), pc = live.prevC; live.prevC = ctr;
+  const steady = pc && Math.hypot(ctr.x - pc.x, ctr.y - pc.y) < live.off.width * 0.012;
+  const kind = elev >= 25 && elev <= 60 ? 'front' : elev >= 68 ? 'top' : null;
+  const item = true;  // o artigo só é procurado nas imagens guardadas (em resolução total)
+  if (kind && steady && item && !res.tooFar) {
+    const cur = live.views[kind], better = !cur || (kind === 'top' ? elev > cur.elev + 2 : Math.abs(elev - 42) < Math.abs(cur.elev - 42) - 2) || performance.now() - cur.t > 4000;
+    if (better) {
+      const g = (cur && cur.c) || document.createElement('canvas');
+      g.width = lv.videoWidth; g.height = lv.videoHeight; g.getContext('2d').drawImage(lv, 0, 0);
+      live.views[kind] = { c: g, elev, t: performance.now() };
+    }
+  }
+  const V = live.views, read = $('#liveRead');
+  if (!V.front || !V.top) {
+    read.textContent = (V.front ? 'Frente ✓' : 'Frente ○') + '  ' + (V.top ? 'Cima ✓' : 'Cima ○') + ' · ' +
+      (res.tooFar ? 'aproxime-se do tapete' : !V.front ? 'mostre a caixa de frente, inclinado, e pare um instante' : 'agora suba o telemóvel por cima da caixa e pare um instante');
+    return false;
+  }
+  if (live.fusing) return true;
+  live.fusing = true; $('#liveDot').className = 'dot ok'; read.textContent = 'Frente ✓  Cima ✓ · a medir…';
+  setTimeout(() => finishViews(V.front.c, V.top.c), 30);
+  return true;
+}
+function finishViews(front, top) {
+  const cv = live && live.cv; if (!cv) return;
+  const ref = $('#autoRef').value;
+  let r1 = null, r2 = null, fz = null;
+  try { r1 = detectFace(cv, front, ref, { height: true }); } catch (e) { console.error(e); }
+  try { r2 = detectFace(cv, top, ref, { height: true }); } catch (e) { console.error(e); }
+  if (r1 && r1.cub && r1.silv && r2 && r2.silv && r2.mat && r2.mat.pose) {
+    try { fz = fuseViews(cv, { mat: r1.mat, cub: r1.cub, cands: r1.cands, sil: r1.silv }, { mat: r2.mat, sil: r2.silv }); } catch (e) { console.error(e); }
+  }
+  if (!fz && !(r1 && r1.faceFound)) {
+    // não deu: volta a tentar com novas vistas
+    live.views = {}; live.fusing = false;
+    $('#liveRead').textContent = 'Não consegui medir com estas imagens. Volte a mostrar de frente e depois de cima';
+    live.timer = setTimeout(liveTick, 1200);
+    return;
+  }
+  stopLive();
+  ac.width = front.width; ac.height = front.height; auto.img = front;
+  const res = fz ? Object.assign(fz, { mat: r1.mat, ref: [] }) : r1;
+  auto.ref = []; auto.mat = r1.mat; auto.face = res.face;
+  initHandles(res, Math.min(ac.width, ac.height));
+  $('#autoWrap').classList.remove('hidden');
+  applyAuto(); drawAuto();
+  if (fz) { auto.v1 = null; $('#topRow').classList.add('hidden'); $('#autoMsg').textContent = 'Medida com a gravação (frente + cima). Confirme os cantos e toque em Gravar'; }
+  else noteFront(r1);
+  $('#autoWrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function commitFace(w, h, method, fromLive, A) {
   if (navigator.vibrate) navigator.vibrate(60);
@@ -2082,8 +2150,10 @@ function captureLive() {
   if (!live || !live.off.width) return;
   if (navigator.vibrate) navigator.vibrate(30);
   const fr = pickFrame() || { c: live.off, res: live.last };
-  const snap = document.createElement('canvas'); snap.width = fr.c.width; snap.height = fr.c.height;
-  snap.getContext('2d').drawImage(fr.c, 0, 0);
+  const snap = document.createElement('canvas');
+  // no tapete a imagem é analisada de novo: usa a imagem atual do vídeo em resolução total (os pontos precisam de detalhe)
+  if (isMat($('#autoRef').value) && !fr.m && lv.videoWidth) { snap.width = lv.videoWidth; snap.height = lv.videoHeight; snap.getContext('2d').drawImage(lv, 0, 0); }
+  else { snap.width = fr.c.width; snap.height = fr.c.height; snap.getContext('2d').drawImage(fr.c, 0, 0); }
   let res = fr.res, wasAuto = !!fr.m;
   if (!wasAuto && isMat($('#autoRef').value)) {
     try { const r2 = detectFace(live.cv, snap, $('#autoRef').value, { height: auto.step === 'all' && !fixedC, section: !!fixedC }); if (r2) { res = r2; wasAuto = !!r2.size; } } catch (e) { console.error(e); }
