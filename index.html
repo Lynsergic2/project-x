@@ -1157,40 +1157,72 @@ function refineFromSil(cv, gray, fg, sc, mat, hex) {
   const W = fg.cols, H = fg.rows;
   const px = X => { const q = proj3(mat, X); return { x: q.x * sc, y: q.y * sc }; };
   const inMask = p => p.x >= 0 && p.y >= 0 && p.x < W && p.y < H && fg.ucharPtr(Math.round(p.y), Math.round(p.x))[0] > 0;
-  // arestas só dentro da silhueta (sem a borda dela)
-  const blur = new cv.Mat(); cv.GaussianBlur(gray, blur, new cv.Size(3, 3), 0);
-  const ed = new cv.Mat(); cv.Canny(blur, ed, 8, 24); blur.delete();
-  const inner = new cv.Mat(), k7 = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(7, 7)); cv.erode(fg, inner, k7); k7.delete();
-  cv.bitwise_and(ed, inner, ed); inner.delete();
-  const k3 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3)); cv.dilate(ed, ed, k3); k3.delete();
-  const on = p => p.x >= 0 && p.y >= 0 && p.x < W && p.y < H && ed.ucharPtr(Math.round(p.y), Math.round(p.x))[0] ? 1 : 0;
-  const depthAt = A => {
-    // profundidade: avança para trás, à altura A, até sair da silhueta (3 colunas, mediana)
-    const ds = [0.25, 0.5, 0.75].map(t => {
-      const M0 = { x: P.x + (Q.x - P.x) * t, y: P.y + (Q.y - P.y) * t }; let last = 0;
-      for (let D = 2; D < 2500; D += 2) { if (inMask(px({ x: M0.x + n.x * D, y: M0.y + n.y * D, z: A }))) last = D; else if (D - last > 8) break; }
-      return last;
-    }).sort((a, b) => a - b);
-    return ds[1];
+  // A e a profundidade D: a caixa (um paralelepípedo assente em P–Q) cuja silhueta projetada mais coincide com a
+  // silhueta observada. Usa só a forma, não as arestas interiores, que numa caixa impressa (riscas, fita) enganam.
+  const k = Math.min(1, 320 / Math.max(W, H)), sw = Math.max(8, Math.round(W * k)), sh = Math.max(8, Math.round(H * k));
+  const small = new cv.Mat(); cv.resize(fg, small, new cv.Size(sw, sh), 0, 0, cv.INTER_AREA);
+  cv.threshold(small, small, 127, 255, cv.THRESH_BINARY);
+  const obsN = cv.countNonZero(small); if (obsN < 30) { small.delete(); return null; }
+  const cand = cv.Mat.zeros(sh, sw, cv.CV_8UC1), tmp = new cv.Mat();
+  const corners = (A, D) => {
+    const pts = [];
+    for (const [X, zz] of [[P, 0], [Q, 0], [P, A], [Q, A]]) pts.push(px({ x: X.x, y: X.y, z: zz }));
+    for (const X of [P, Q]) for (const zz of [0, A]) pts.push(px({ x: X.x + n.x * D, y: X.y + n.y * D, z: zz }));
+    return pts;
   };
-  let best = null;
-  for (let A = 8; A < Math.min(2000, c.z * 0.9); A += A < 300 ? 1 : 4) {
-    const a = px({ x: P.x, y: P.y, z: A }), b = px({ x: Q.x, y: Q.y, z: A });
-    if (!inMask(a) && !inMask(b)) { if (best) break; else continue; }
-    let hit = 0, cnt = 0;
-    for (let t = 0.12; t <= 0.88; t += 0.025) { hit += on({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }); cnt++; }
-    const sc0 = hit / cnt;
-    if (!best || sc0 > best.s) best = { A, s: sc0 };
+  const iou = (A, D) => {
+    const pts = corners(A, D); if (pts.some(p => !isFinite(p.x) || !isFinite(p.y))) return -1;
+    const pm = cv.matFromArray(8, 1, cv.CV_32SC2, pts.flatMap(p => [Math.round(p.x * k), Math.round(p.y * k)]));
+    const hull = new cv.Mat(); cv.convexHull(pm, hull, false, true); pm.delete();
+    cand.setTo(new cv.Scalar(0)); cv.fillConvexPoly(cand, hull, new cv.Scalar(255)); hull.delete();
+    const cn = cv.countNonZero(cand); cv.bitwise_and(cand, small, tmp); const inter = cv.countNonZero(tmp);
+    return inter / (cn + obsN - inter);
+  };
+  const maxA = Math.min(1500, c.z * 0.9), maxD = Math.min(1500, C1 * 6);
+  let best = { s: -1, A: 0, D: 0 };
+  for (let A = 10; A <= maxA; A += 20) for (let D = 10; D <= maxD; D += 20) { const v = iou(A, D); if (v > best.s) best = { s: v, A, D }; }
+  for (const st of [6, 2]) {
+    const b0 = { ...best };
+    for (let A = Math.max(3, b0.A - st * 4); A <= b0.A + st * 4; A += st) for (let D = Math.max(3, b0.D - st * 4); D <= b0.D + st * 4; D += st) { const v = iou(A, D); if (v > best.s) best = { s: v, A, D }; }
   }
-  ed.delete();
-  if (!best || best.s < 0.5) return null;
-  const A = best.A, D = depthAt(A);
-  if (!(D > 5)) return null;
+  if (best.s < 0.6) { small.delete(); cand.delete(); tmp.delete(); return null; }
+  // A silhueta deixa alguma troca entre altura e profundidade. Ao longo dessa "crista" (A com o melhor D e quase o
+  // mesmo encaixe), escolhe o A cuja aresta topo/frente aparece na imagem, se aparecer com clareza.
+  const bestD = A => { let bd = { s: -1, D: 0 }; for (let D = 10; D <= maxD; D += 12) { const v = iou(A, D); if (v > bd.s) bd = { s: v, D }; } const d0 = bd.D; for (let D = Math.max(3, d0 - 12); D <= d0 + 12; D += 2) { const v = iou(A, D); if (v > bd.s) bd = { s: v, D }; } return bd; };
+  const ridge = [];
+  for (let A = Math.max(5, best.A * 0.6); A <= best.A * 1.45; A += Math.max(2, best.A * 0.02)) { const bd = bestD(A); if (bd.s >= best.s - 0.02) ridge.push({ A, D: bd.D, s: bd.s }); }
+  small.delete(); cand.delete(); tmp.delete();
+  let A = best.A, D = best.D;
+  if (ridge.length > 1) {
+    // gradiente perpendicular à aresta: as riscas diagonais e o texto não contam, só uma linha contínua nessa direção
+    const blur = new cv.Mat(); cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
+    const gx = new cv.Mat(), gy = new cv.Mat(); cv.Sobel(blur, gx, cv.CV_32F, 1, 0, 3); cv.Sobel(blur, gy, cv.CV_32F, 0, 1, 3); blur.delete();
+    const inner = new cv.Mat(), k7 = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(9, 9)); cv.erode(fg, inner, k7); k7.delete();
+    const GX = gx.data32F, GY = gy.data32F, IN = inner.data;
+    const hitAt = (p, nx, ny) => {
+      for (let o = -1.5; o <= 1.5; o += 1) {
+        const x = Math.round(p.x + nx * o), y = Math.round(p.y + ny * o); if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const i = y * W + x; if (!IN[i]) continue;
+        const g1 = GX[i], g2 = GY[i], m = Math.hypot(g1, g2);
+        if (m > 12 && Math.abs(g1 * nx + g2 * ny) / m > 0.93) return 1;
+      }
+      return 0;
+    };
+    let be = null;
+    for (const r0 of ridge) {
+      const a = px({ x: P.x, y: P.y, z: r0.A }), b = px({ x: Q.x, y: Q.y, z: r0.A });
+      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
+      let hit = 0, cnt = 0; for (let t = 0.1; t <= 0.9; t += 0.02) { hit += hitAt({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, nx, ny); cnt++; }
+      const e = hit / cnt; if (!be || e > be.e) be = { e, r0 };
+    }
+    gx.delete(); gy.delete(); inner.delete();
+    if (be && be.e >= 0.6) { A = be.r0.A; D = be.r0.D; }
+  }
   const foot = [P, Q, { x: Q.x + n.x * D, y: Q.y + n.y * D }, { x: P.x + n.x * D, y: P.y + n.y * D }];
   const face = orderQuad(foot.map(X => proj3(mat, { x: X.x, y: X.y, z: A })));
   let fi = 0, fy = -1e9; for (let i = 0; i < 4; i++) { const yy = (face[i].y + face[(i + 1) % 4].y) / 2; if (yy > fy) { fy = yy; fi = i; } }
   const downOf = T => { const X = atHeight(mat, toPlane(mat, T), A); return proj3(mat, { x: X.x, y: X.y, z: 0 }); };
-  return { face, size: { w: C1, h: D, A }, height: { A, score: best.s, bottom: [downOf(face[fi]), downOf(face[(fi + 1) % 4])], topFront: [face[fi], face[(fi + 1) % 4]] } };
+  return { face, size: { w: C1, h: D, A }, fit: best.s, height: { A, score: best.s, bottom: [downOf(face[fi]), downOf(face[(fi + 1) % 4])], topFront: [face[fi], face[(fi + 1) % 4]] } };
 }
 /* Posição da câmara em relação à mesa, a partir da homografia mesa (mm) → imagem (px) */
 function planePose(H, W, Hh) {
